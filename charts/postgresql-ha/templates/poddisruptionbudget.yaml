@@ -1,0 +1,29 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+apiVersion: {{ include "postgresql-ha.pdb.apiVersion" . }}
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "postgresql-ha.fullname" . }}-primary
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-ha.labels" . | nindent 4 }}
+    postgresql-role: primary
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "postgresql-ha.primaryLabels" . | nindent 6 }}
+---
+apiVersion: {{ include "postgresql-ha.pdb.apiVersion" . }}
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "postgresql-ha.fullname" . }}-replica
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-ha.labels" . | nindent 4 }}
+    postgresql-role: replica
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "postgresql-ha.replicaLabels" . | nindent 6 }}
+{{- end }}

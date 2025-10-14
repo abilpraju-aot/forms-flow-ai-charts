@@ -1,0 +1,57 @@
+{{- if .Values.haproxy.enabled }}
+---
+# HAProxy service for load balanced access
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "postgresql-ha.fullname" . }}-haproxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-ha.labels" . | nindent 4 }}
+    app.kubernetes.io/component: haproxy
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: postgresql
+      protocol: TCP
+      name: postgresql
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePort }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}
+    - port: 5433
+      targetPort: postgresql-ro
+      protocol: TCP
+      name: postgresql-read
+    {{- if .Values.haproxy.stats.enabled }}
+    - port: {{ .Values.haproxy.stats.port }}
+      targetPort: stats
+      protocol: TCP
+      name: stats
+    {{- end }}
+  selector:
+    {{- include "postgresql-ha.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: haproxy
+
+---
+# Compatibility service name (forms-flow-ai-postgresql-ha-pgpool)
+apiVersion: v1
+kind: Service
+metadata:
+  name: forms-flow-ai-postgresql-ha-pgpool
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-ha.labels" . | nindent 4 }}
+    app.kubernetes.io/component: haproxy
+    compatibility: bitnami-pgpool
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5432
+      targetPort: postgresql
+      protocol: TCP
+      name: postgresql
+  selector:
+    {{- include "postgresql-ha.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: haproxy
+{{- end }}

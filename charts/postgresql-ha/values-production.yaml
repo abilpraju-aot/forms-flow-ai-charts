@@ -1,0 +1,240 @@
+# Production Values for PostgreSQL HA
+# 
+# This file contains recommended production settings.
+# Customize according to your specific requirements.
+
+## High Availability Settings
+replicaCount: 3  # Minimum 3 for proper quorum
+
+## Image Configuration
+image:
+  registry: docker.io
+  repository: postgres
+  tag: "17.2-alpine"
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+## PostgreSQL Configuration
+postgresql:
+  database: "forms-flow-ai"
+  username: "postgres"
+  
+  # CHANGE THESE PASSWORDS IN PRODUCTION!
+  password: "${POSTGRES_PASSWORD}"  # Use environment variable or secret
+  postgresPassword: "${POSTGRES_ADMIN_PASSWORD}"  # Use environment variable or secret
+  
+  ## Replication Configuration
+  replication:
+    enabled: true
+    user: "replicator"
+    password: "${REPLICATION_PASSWORD}"  # Use environment variable or secret
+  
+  ## Production-tuned parameters
+  maxConnections: 400
+  sharedBuffers: "1GB"  # 25% of available memory
+  effectiveCacheSize: "3GB"  # 75% of available memory
+  maintenanceWorkMem: "256MB"
+  walLevel: "replica"
+  maxWalSenders: 10
+  walKeepSegments: 128  # Increased for better replication stability
+  hotStandby: true
+  
+  ## Custom Databases
+  customDatabases:
+    - name: "forms-flow-admin"
+      owner: "postgres"
+    - name: "forms-flow-analytics"
+      owner: "postgres"
+    - name: "forms-flow-api"
+      owner: "postgres"
+    - name: "forms-flow-bpm"
+      owner: "postgres"
+
+## HAProxy Configuration
+haproxy:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: haproxy
+    tag: "3.0-alpine"
+    pullPolicy: IfNotPresent
+  
+  ## Stats interface (consider disabling in production or use strong password)
+  stats:
+    enabled: true
+    port: 8404
+    uri: "/stats"
+    user: "admin"
+    password: "${HAPROXY_STATS_PASSWORD}"  # Use environment variable or secret
+  
+  ## Connection settings for production
+  maxconn: 2000
+  timeout:
+    connect: "10s"
+    client: "30m"
+    server: "30m"
+  
+  ## Production resources
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+
+## Service Configuration
+service:
+  type: ClusterIP  # Use LoadBalancer for external access if needed
+  port: 5432
+  targetPort: 5432
+  annotations: {}
+  labels: {}
+
+## Persistence - CRITICAL for production
+persistence:
+  enabled: true
+  storageClass: "fast-ssd"  # Use your production storage class
+  accessModes:
+    - ReadWriteOnce
+  size: 50Gi  # Adjust based on data size
+  annotations: {}
+  labels: {}
+  mountPath: /var/lib/postgresql/data
+  subPath: "pgdata"
+
+## Resource Configuration for Production
+resources:
+  primary:
+    requests:
+      cpu: 1000m
+      memory: 2Gi
+    limits:
+      cpu: 4000m
+      memory: 8Gi
+  replica:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+
+## Security Context - ENABLE for production
+securityContext:
+  enabled: true
+  fsGroup: 999
+  runAsUser: 999
+  runAsNonRoot: true
+
+containerSecurityContext:
+  enabled: true
+  runAsUser: 999
+  runAsNonRoot: true
+  readOnlyRootFilesystem: false
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+## Health Probes - ENABLE for production
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  successThreshold: 1
+  failureThreshold: 3
+
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 5
+  successThreshold: 1
+  failureThreshold: 3
+
+## Node Affinity for Production
+## Ensure pods are distributed across nodes
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - postgresql-ha
+          topologyKey: kubernetes.io/hostname
+
+## Node Selector (optional)
+## Use if you have dedicated database nodes
+# nodeSelector:
+#   node-role.kubernetes.io/database: "true"
+
+## Tolerations (optional)
+## Use if you have tainted database nodes
+# tolerations:
+#   - key: "database"
+#     operator: "Equal"
+#     value: "true"
+#     effect: "NoSchedule"
+
+## Monitoring - RECOMMENDED for production
+metrics:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: prometheuscommunity/postgres-exporter
+    tag: "v0.15.0"
+    pullPolicy: IfNotPresent
+  port: 9187
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+## Backup Configuration - CRITICAL for production
+backup:
+  enabled: true
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  retention: 30  # Keep 30 days of backups
+  storageClass: "backup-storage"  # Your backup storage class
+  size: 100Gi  # Adjust based on database size
+
+## Network Policy - RECOMMENDED for production
+networkPolicy:
+  enabled: true
+
+## Additional Production Recommendations:
+## 
+## 1. Use External Secrets Management:
+##    - Store passwords in Kubernetes secrets or external secret managers
+##    - Never commit passwords in plain text
+## 
+## 2. Enable Monitoring:
+##    - Set up Prometheus/Grafana for metrics
+##    - Configure alerts for critical conditions
+## 
+## 3. Regular Backups:
+##    - Implement automated backup strategy
+##    - Test restore procedures regularly
+## 
+## 4. High Availability:
+##    - Ensure minimum 3 replicas for quorum
+##    - Distribute pods across availability zones
+## 
+## 5. Security:
+##    - Enable network policies
+##    - Use TLS for connections
+##    - Regularly update PostgreSQL version
+## 
+## 6. Performance:
+##    - Monitor and tune PostgreSQL parameters
+##    - Use appropriate storage class with sufficient IOPS
+##    - Consider connection pooling for high-traffic applications

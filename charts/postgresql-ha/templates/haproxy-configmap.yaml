@@ -1,0 +1,99 @@
+{{- if .Values.haproxy.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "postgresql-ha.fullname" . }}-haproxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-ha.labels" . | nindent 4 }}
+    app.kubernetes.io/component: haproxy
+data:
+  haproxy.cfg: |
+    global
+        maxconn {{ .Values.haproxy.maxconn }}
+        log stdout local0
+        log stdout local1 notice
+        
+    defaults
+        log     global
+        mode    tcp
+        option  tcplog
+        option  dontlognull
+        timeout connect {{ .Values.haproxy.timeout.connect }}
+        timeout client  {{ .Values.haproxy.timeout.client }}
+        timeout server  {{ .Values.haproxy.timeout.server }}
+        option  tcp-check
+        
+    {{- if .Values.haproxy.stats.enabled }}
+    # Stats interface
+    listen stats
+        bind *:{{ .Values.haproxy.stats.port }}
+        mode http
+        stats enable
+        stats uri {{ .Values.haproxy.stats.uri }}
+        stats realm HAProxy\ Statistics
+        stats auth {{ .Values.haproxy.stats.user }}:{{ .Values.haproxy.stats.password }}
+        stats refresh 30s
+        stats show-node
+        stats show-legends
+    {{- end }}
+        
+    # PostgreSQL primary backend (read-write)
+    listen postgresql-primary
+        bind *:5432
+        option httpchk GET /health
+        http-check expect status 200
+        default-server inter 3s fall 3 rise 2 on-marked-down shutdown-sessions
+        server primary {{ include "postgresql-ha.fullname" . }}-primary:5432 maxconn 100 check port 5432
+        
+    # PostgreSQL read-only backend (replicas)
+    listen postgresql-read
+        bind *:5433
+        option httpchk GET /health
+        http-check expect status 200
+        balance roundrobin
+        default-server inter 3s fall 3 rise 2 on-marked-down shutdown-sessions
+        {{- $fullname := include "postgresql-ha.fullname" . }}
+        {{- $replicaCount := sub .Values.replicaCount 1 }}
+        {{- range $i := until (int $replicaCount) }}
+        server replica-{{ $i }} {{ $fullname }}-replica-{{ $i }}.{{ $fullname }}-replica-headless:5432 maxconn 100 check port 5432
+        {{- end }}
+        # Fallback to primary if all replicas are down
+        server primary-fallback {{ include "postgresql-ha.fullname" . }}-primary:5432 maxconn 100 check port 5432 backup
+
+  check-primary.sh: |
+    #!/bin/sh
+    set -e
+    
+    # Check if PostgreSQL is running and is primary
+    pg_isready -h localhost -p 5432 -U postgres
+    
+    # Check if this is the primary (not in recovery mode)
+    IS_PRIMARY=$(psql -h localhost -p 5432 -U postgres -tAc "SELECT NOT pg_is_in_recovery()")
+    
+    if [ "$IS_PRIMARY" = "t" ]; then
+        echo "Node is primary"
+        exit 0
+    else
+        echo "Node is not primary"
+        exit 1
+    fi
+
+  check-replica.sh: |
+    #!/bin/sh
+    set -e
+    
+    # Check if PostgreSQL is running
+    pg_isready -h localhost -p 5432 -U postgres
+    
+    # Check if this is a replica (in recovery mode)
+    IS_REPLICA=$(psql -h localhost -p 5432 -U postgres -tAc "SELECT pg_is_in_recovery()")
+    
+    if [ "$IS_REPLICA" = "t" ]; then
+        echo "Node is replica"
+        exit 0
+    else
+        echo "Node is not replica"
+        exit 1
+    fi
+{{- end }}

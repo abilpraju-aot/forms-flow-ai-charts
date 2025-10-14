@@ -1,0 +1,64 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "postgresql-ha.fullname" . }}-replication-setup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-ha.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "1"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  template:
+    metadata:
+      labels:
+        {{- include "postgresql-ha.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: replication-setup
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: {{ include "postgresql-ha.serviceAccountName" . }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: setup-replication
+          image: {{ include "postgresql-ha.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "postgresql-ha.fullname" . }}
+                  key: postgres-password
+          command: ["/bin/bash"]
+          args:
+            - -c
+            - |
+              set -e
+              echo "Setting up replication slots..."
+              
+              # Wait for primary to be ready
+              until pg_isready -h {{ include "postgresql-ha.fullname" . }}-primary -U postgres; do
+                echo "Waiting for primary to be ready..."
+                sleep 5
+              done
+              
+              export PGPASSWORD="${POSTGRES_PASSWORD}"
+              
+              # Create replication slots for each replica
+              {{- $fullname := include "postgresql-ha.fullname" . }}
+              {{- $replicaCount := sub .Values.replicaCount 1 }}
+              {{- range $i := until (int $replicaCount) }}
+              SLOT_NAME="replica_{{ $fullname }}-replica-{{ $i }}"
+              echo "Creating replication slot: ${SLOT_NAME}"
+              
+              psql -h {{ $fullname }}-primary -U postgres -c \
+                "SELECT * FROM pg_create_physical_replication_slot('${SLOT_NAME}', true) WHERE NOT EXISTS (SELECT * FROM pg_replication_slots WHERE slot_name = '${SLOT_NAME}');" || \
+                echo "Replication slot ${SLOT_NAME} already exists or error occurred"
+              {{- end }}
+              
+              echo "Replication slots setup completed!"
+{{- end }}

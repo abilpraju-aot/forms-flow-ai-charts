@@ -1,0 +1,210 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "postgresql-ha.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-ha.labels" . | nindent 4 }}
+data:
+  postgresql.conf: |
+    # Connection settings
+    listen_addresses = '*'
+    port = 5432
+    max_connections = {{ .Values.postgresql.maxConnections }}
+    
+    # Memory settings
+    shared_buffers = {{ .Values.postgresql.sharedBuffers }}
+    effective_cache_size = {{ .Values.postgresql.effectiveCacheSize }}
+    maintenance_work_mem = {{ .Values.postgresql.maintenanceWorkMem }}
+    
+    # WAL settings for replication
+    wal_level = {{ .Values.postgresql.walLevel }}
+    max_wal_senders = {{ .Values.postgresql.maxWalSenders }}
+    wal_keep_segments = {{ .Values.postgresql.walKeepSegments }}
+    hot_standby = {{ .Values.postgresql.hotStandby }}
+    
+    # Replication settings
+    archive_mode = on
+    archive_command = 'test ! -f /var/lib/postgresql/archive/%f && cp %p /var/lib/postgresql/archive/%f'
+    
+    # Checkpoint settings
+    checkpoint_completion_target = 0.9
+    wal_buffers = 16MB
+    
+    # Log settings
+    logging_collector = on
+    log_directory = 'pg_log'
+    log_filename = 'postgresql-%Y-%m-%d_%H%M%S.log'
+    log_rotation_age = 1d
+    log_rotation_size = 100MB
+    log_line_prefix = '%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h '
+    log_checkpoints = on
+    log_connections = on
+    log_disconnections = on
+    log_lock_waits = on
+    log_temp_files = 0
+    log_autovacuum_min_duration = 0
+    log_error_verbosity = default
+    
+    # Statistics
+    track_activities = on
+    track_counts = on
+    track_io_timing = on
+    
+    # Autovacuum
+    autovacuum = on
+    autovacuum_max_workers = 4
+    autovacuum_vacuum_scale_factor = 0.1
+    autovacuum_analyze_scale_factor = 0.05
+    
+    # Client connection defaults
+    datestyle = 'iso, mdy'
+    timezone = 'UTC'
+    lc_messages = 'en_US.utf8'
+    lc_monetary = 'en_US.utf8'
+    lc_numeric = 'en_US.utf8'
+    lc_time = 'en_US.utf8'
+    default_text_search_config = 'pg_catalog.english'
+
+  pg_hba.conf: |
+    # TYPE  DATABASE        USER            ADDRESS                 METHOD
+    # "local" is for Unix domain socket connections only
+    local   all             all                                     trust
+    # IPv4 local connections:
+    host    all             all             127.0.0.1/32            trust
+    # IPv6 local connections:
+    host    all             all             ::1/128                 trust
+    # Allow replication connections from localhost, by a user with the replication privilege.
+    local   replication     all                                     trust
+    host    replication     all             127.0.0.1/32            trust
+    host    replication     all             ::1/128                 trust
+    # Allow connections from pods in the cluster
+    host    all             all             0.0.0.0/0               md5
+    host    replication     {{ .Values.postgresql.replication.user }}  0.0.0.0/0  md5
+
+  init-db.sh: |
+    #!/bin/bash
+    set -e
+    
+    echo "Starting PostgreSQL initialization..."
+    
+    # Wait for PostgreSQL to be ready
+    until pg_isready -U postgres; do
+      echo "Waiting for PostgreSQL to be ready..."
+      sleep 2
+    done
+    
+    # Create replication user
+    psql -U postgres <<-EOSQL
+      CREATE USER {{ .Values.postgresql.replication.user }} WITH REPLICATION LOGIN PASSWORD '${REPLICATION_PASSWORD}';
+    EOSQL
+    
+    # Create custom databases
+    {{- range .Values.postgresql.customDatabases }}
+    echo "Creating database: {{ .name }}"
+    psql -U postgres <<-EOSQL
+      CREATE DATABASE "{{ .name }}" OWNER {{ .owner | quote }};
+      GRANT ALL PRIVILEGES ON DATABASE "{{ .name }}" TO {{ .owner | quote }};
+    EOSQL
+    
+    # Set database properties for forms-flow-bpm to allow read-write
+    {{- if eq .name "forms-flow-bpm" }}
+    psql -U postgres <<-EOSQL
+      ALTER DATABASE "{{ .name }}" SET default_transaction_read_only = off;
+    EOSQL
+    {{- end }}
+    {{- end }}
+    
+    echo "PostgreSQL initialization completed successfully!"
+
+  setup-primary.sh: |
+    #!/bin/bash
+    set -e
+    
+    # Setup data directory if empty
+    if [ -z "$(ls -A $PGDATA)" ]; then
+      echo "Initializing primary database..."
+      initdb -D $PGDATA -U postgres --auth-local=trust --auth-host=md5
+      
+      # Copy configuration files
+      cp /etc/postgresql/postgresql.conf $PGDATA/
+      cp /etc/postgresql/pg_hba.conf $PGDATA/
+      
+      # Start PostgreSQL temporarily for initialization
+      pg_ctl -D $PGDATA -w start
+      
+      # Set passwords
+      psql -U postgres -c "ALTER USER postgres PASSWORD '${POSTGRES_PASSWORD}';"
+      psql -U postgres -c "ALTER USER ${POSTGRES_USER} PASSWORD '${POSTGRES_PASSWORD}';" 2>/dev/null || \
+        psql -U postgres -c "CREATE USER ${POSTGRES_USER} WITH PASSWORD '${POSTGRES_PASSWORD}' SUPERUSER;"
+      
+      # Run initialization script
+      /docker-entrypoint-initdb.d/init-db.sh
+      
+      # Stop PostgreSQL
+      pg_ctl -D $PGDATA -m fast -w stop
+    fi
+    
+    # Start PostgreSQL
+    exec postgres -D $PGDATA
+
+  setup-replica.sh: |
+    #!/bin/bash
+    set -e
+    
+    # Wait for primary to be ready
+    until pg_isready -h {{ include "postgresql-ha.fullname" . }}-primary -U postgres; do
+      echo "Waiting for primary to be ready..."
+      sleep 5
+    done
+    
+    # Setup data directory if empty
+    if [ -z "$(ls -A $PGDATA)" ]; then
+      echo "Initializing replica from primary..."
+      
+      # Backup from primary
+      PGPASSWORD="${REPLICATION_PASSWORD}" pg_basebackup \
+        -h {{ include "postgresql-ha.fullname" . }}-primary \
+        -U {{ .Values.postgresql.replication.user }} \
+        -D $PGDATA \
+        -Fp -Xs -P -R -v
+      
+      # Copy configuration files
+      cp /etc/postgresql/postgresql.conf $PGDATA/
+      cp /etc/postgresql/pg_hba.conf $PGDATA/
+      
+      # Setup recovery configuration for PostgreSQL 12+
+      cat >> $PGDATA/postgresql.auto.conf <<EOF
+    primary_conninfo = 'host={{ include "postgresql-ha.fullname" . }}-primary port=5432 user={{ .Values.postgresql.replication.user }} password=${REPLICATION_PASSWORD}'
+    primary_slot_name = 'replica_${HOSTNAME}'
+    EOF
+      
+      # Create standby.signal file for PostgreSQL 12+
+      touch $PGDATA/standby.signal
+    fi
+    
+    # Start PostgreSQL
+    exec postgres -D $PGDATA
+
+  create-replication-slot.sh: |
+    #!/bin/bash
+    set -e
+    
+    # This script creates replication slots on the primary
+    # It should be run as a job after primary is ready
+    
+    until pg_isready -h {{ include "postgresql-ha.fullname" . }}-primary -U postgres; do
+      echo "Waiting for primary to be ready..."
+      sleep 5
+    done
+    
+    export PGPASSWORD="${POSTGRES_PASSWORD}"
+    
+    for i in $(seq 0 $(({{ .Values.replicaCount }} - 2))); do
+      SLOT_NAME="replica_{{ include "postgresql-ha.fullname" . }}-replica-${i}"
+      echo "Creating replication slot: ${SLOT_NAME}"
+      
+      psql -h {{ include "postgresql-ha.fullname" . }}-primary -U postgres -c \
+        "SELECT * FROM pg_create_physical_replication_slot('${SLOT_NAME}', true);" 2>/dev/null || \
+        echo "Replication slot ${SLOT_NAME} already exists"
+    done

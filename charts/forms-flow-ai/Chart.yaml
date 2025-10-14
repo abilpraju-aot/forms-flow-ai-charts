@@ -3,8 +3,8 @@ name: forms-flow-ai
 dependencies:
   - name: postgresql-ha
     condition: postgresql-ha.enabled 
-    repository: https://charts.bitnami.com/bitnami
-    version: 15.3.11
+    repository: "file://../postgresql-ha"
+    version: 1.0.0
   - name: common
     repository: https://charts.bitnami.com/bitnami
     version: 2.27.0

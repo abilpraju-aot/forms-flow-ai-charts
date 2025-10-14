@@ -1,0 +1,191 @@
+## PostgreSQL HA Configuration
+## 
+replicaCount: 3  # 1 primary + 2 replicas
+
+## Image configuration
+image:
+  registry: docker.io
+  repository: postgres
+  tag: "17.2-alpine"
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+## Service Account
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+## PostgreSQL Configuration
+postgresql:
+  ## Database credentials
+  database: "forms-flow-ai"
+  username: "postgres"
+  password: "changeme"
+  postgresPassword: "changeme"  # superuser password
+  
+  ## Replication credentials
+  replication:
+    enabled: true
+    user: "replicator"
+    password: "repl-changeme"
+    
+  ## Connection pool settings
+  maxConnections: 200
+  sharedBuffers: "256MB"
+  effectiveCacheSize: "1GB"
+  maintenanceWorkMem: "64MB"
+  walLevel: "replica"
+  maxWalSenders: 10
+  walKeepSegments: 64
+  hotStandby: true
+  
+  ## Custom databases to create on initialization
+  customDatabases:
+    - name: "forms-flow-admin"
+      owner: "postgres"
+    - name: "forms-flow-analytics"
+      owner: "postgres"
+    - name: "forms-flow-api"
+      owner: "postgres"
+    - name: "forms-flow-bpm"
+      owner: "postgres"
+
+## HAProxy Configuration for Load Balancing
+haproxy:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: haproxy
+    tag: "3.0-alpine"
+    pullPolicy: IfNotPresent
+  
+  ## Stats interface
+  stats:
+    enabled: true
+    port: 8404
+    uri: "/stats"
+    user: "admin"
+    password: "admin"
+  
+  ## Connection settings
+  maxconn: 1000
+  timeout:
+    connect: "10s"
+    client: "30m"
+    server: "30m"
+  
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+## Service Configuration
+service:
+  type: ClusterIP
+  port: 5432
+  targetPort: 5432
+  nodePort: null
+  annotations: {}
+  labels: {}
+
+## Persistence Configuration
+persistence:
+  enabled: true
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 10Gi
+  annotations: {}
+  labels: {}
+  selector: {}
+  mountPath: /var/lib/postgresql/data
+  subPath: "pgdata"
+
+## Resource Configuration
+resources:
+  primary:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+  replica:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+## Security Context
+securityContext:
+  enabled: false
+  fsGroup: 999
+  runAsUser: 999
+  runAsNonRoot: true
+  
+containerSecurityContext:
+  enabled: false
+  runAsUser: 999
+  runAsNonRoot: true
+  readOnlyRootFilesystem: false
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+## Probes Configuration
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  successThreshold: 1
+  failureThreshold: 3
+
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 5
+  successThreshold: 1
+  failureThreshold: 3
+
+## Node Selector, Tolerations, and Affinity
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+## Monitoring
+metrics:
+  enabled: false
+  image:
+    registry: docker.io
+    repository: prometheuscommunity/postgres-exporter
+    tag: "v0.15.0"
+    pullPolicy: IfNotPresent
+  port: 9187
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+## Backup Configuration
+backup:
+  enabled: false
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  retention: 7  # Keep 7 days of backups
+  storageClass: ""
+  size: 10Gi
+
+## Network Policy Configuration
+networkPolicy:
+  enabled: false

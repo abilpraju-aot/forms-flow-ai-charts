@@ -1,0 +1,17 @@
+apiVersion: v2
+name: postgresql-ha
+description: A PostgreSQL High Availability Helm chart with streaming replication
+type: application
+version: 1.0.0
+appVersion: "17.2"
+keywords:
+  - postgresql
+  - database
+  - sql
+  - high-availability
+  - replication
+maintainers:
+  - name: FormsFlow Team
+sources:
+  - https://github.com/postgres/postgres
+home: https://www.postgresql.org/
