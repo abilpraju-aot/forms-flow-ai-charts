@@ -5,10 +5,11 @@ dependencies:
   - name: keycloak
     version: 24.5.0
     repository: "https://charts.bitnami.com/bitnami"
-  - name: postgresql-ha
-    condition: postgresql-ha.enabled 
-    repository: https://charts.bitnami.com/bitnami
-    version: 15.3.11
+  - name: postgresql-patroni
+    alias: postgresql-ha
+    condition: postgresql-ha.enabled
+    repository: file://../postgresql-patroni
+    version: 1.0.0
   - name: common
     repository: https://charts.bitnami.com/bitnami
     version: 2.27.0

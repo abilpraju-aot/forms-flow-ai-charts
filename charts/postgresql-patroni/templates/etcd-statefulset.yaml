@@ -1,0 +1,106 @@
+{{- if and .Values.enabled .Values.etcd.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "postgresql-patroni.etcd.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-patroni.labels" . | nindent 4 }}
+    app.kubernetes.io/component: etcd
+spec:
+  serviceName: {{ include "postgresql-patroni.etcd.serviceName" . }}
+  replicas: {{ .Values.etcd.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "postgresql-patroni.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: etcd
+  template:
+    metadata:
+      labels:
+        {{- include "postgresql-patroni.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: etcd
+    spec:
+      {{- if .Values.serviceAccount.create }}
+      serviceAccountName: {{ include "postgresql-patroni.serviceAccountName" . }}
+      {{- end }}
+      {{- if .Values.etcd.podSecurityContext.enabled }}
+      securityContext:
+        fsGroup: {{ .Values.etcd.podSecurityContext.fsGroup }}
+        fsGroupChangePolicy: {{ .Values.etcd.podSecurityContext.fsGroupChangePolicy }}
+      {{- end }}
+      containers:
+        - name: etcd
+          image: "{{ .Values.etcd.image.registry }}/{{ .Values.etcd.image.repository }}:{{ .Values.etcd.image.tag }}"
+          imagePullPolicy: {{ .Values.etcd.image.pullPolicy }}
+          {{- if .Values.etcd.containerSecurityContext.enabled }}
+          securityContext:
+            runAsUser: {{ .Values.etcd.containerSecurityContext.runAsUser }}
+            runAsNonRoot: {{ .Values.etcd.containerSecurityContext.runAsNonRoot }}
+            allowPrivilegeEscalation: {{ .Values.etcd.containerSecurityContext.allowPrivilegeEscalation }}
+            capabilities:
+              drop:
+                {{- toYaml .Values.etcd.containerSecurityContext.capabilities.drop | nindent 16 }}
+          {{- end }}
+          env:
+            - name: ETCD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: ETCD_DATA_DIR
+              value: /var/lib/etcd
+            - name: ETCD_LISTEN_PEER_URLS
+              value: http://0.0.0.0:2380
+            - name: ETCD_LISTEN_CLIENT_URLS
+              value: http://0.0.0.0:2379
+            - name: ETCD_INITIAL_ADVERTISE_PEER_URLS
+              value: http://$(ETCD_NAME).{{ include "postgresql-patroni.etcd.serviceName" . }}.{{ .Release.Namespace }}.svc.cluster.local:2380
+            - name: ETCD_ADVERTISE_CLIENT_URLS
+              value: http://$(ETCD_NAME).{{ include "postgresql-patroni.etcd.serviceName" . }}.{{ .Release.Namespace }}.svc.cluster.local:2379
+            - name: ETCD_INITIAL_CLUSTER_TOKEN
+              value: {{ .Values.patroni.scope }}
+            - name: ETCD_INITIAL_CLUSTER
+              value: {{- range $i := until (int .Values.etcd.replicaCount) }}{{ if $i }},{{ end }}{{ include "postgresql-patroni.etcd.fullname" $ }}-{{ $i }}=http://{{ include "postgresql-patroni.etcd.fullname" $ }}-{{ $i }}.{{ include "postgresql-patroni.etcd.serviceName" $ }}.{{ $.Release.Namespace }}.svc.cluster.local:2380{{- end }}
+            - name: ETCD_INITIAL_CLUSTER_STATE
+              value: new
+          ports:
+            - name: client
+              containerPort: 2379
+              protocol: TCP
+            - name: peer
+              containerPort: 2380
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/etcd
+          resources:
+            {{- toYaml .Values.etcd.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 2379
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 2379
+            initialDelaySeconds: 10
+            periodSeconds: 5
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        {{- with .Values.etcdPersistence.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- toYaml .Values.etcdPersistence.accessModes | nindent 10 }}
+        {{- if .Values.etcdPersistence.storageClass }}
+        storageClassName: {{ .Values.etcdPersistence.storageClass }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.etcdPersistence.size }}
+{{- end }}
+

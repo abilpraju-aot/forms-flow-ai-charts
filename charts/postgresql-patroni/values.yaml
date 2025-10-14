@@ -1,0 +1,334 @@
+---
+# Default values for postgresql-patroni
+
+## @param enabled Enable/disable the PostgreSQL HA deployment
+## Set to false to use an external PostgreSQL database
+##
+enabled: true
+
+## @param fullnameOverride String to fully override postgresql-patroni.fullname
+##
+fullnameOverride: ""
+
+## @param nameOverride String to partially override postgresql-patroni.fullname
+##
+nameOverride: ""
+
+## PostgreSQL configuration
+##
+postgresql:
+  ## @param postgresql.image.registry PostgreSQL image registry
+  ## @param postgresql.image.repository PostgreSQL image repository
+  ## @param postgresql.image.tag PostgreSQL image tag
+  ## @param postgresql.image.pullPolicy PostgreSQL image pull policy
+  ##
+  image:
+    registry: docker.io
+    repository: postgres
+    tag: "16.3"
+    pullPolicy: IfNotPresent
+    pullSecrets: []
+
+  ## @param postgresql.replicaCount Number of PostgreSQL replicas
+  ##
+  replicaCount: 3
+
+  ## @param postgresql.database PostgreSQL database name
+  ## @param postgresql.username PostgreSQL username
+  ## @param postgresql.password PostgreSQL password
+  ## @param postgresql.postgresPassword PostgreSQL postgres user password
+  ##
+  database: postgres
+  username: postgres
+  password: "postgres"
+  postgresPassword: "changeme"
+
+  ## @param postgresql.initdbScripts Dictionary of initdb scripts
+  ##
+  initdbScripts: {}
+
+  ## PostgreSQL container ports
+  ##
+  containerPorts:
+    postgresql: 5432
+
+  ## PostgreSQL resource requests and limits
+  ##
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+  ## PostgreSQL pod security context
+  ##
+  podSecurityContext:
+    enabled: false
+    fsGroup: 999
+    fsGroupChangePolicy: "OnRootMismatch"
+
+  ## PostgreSQL container security context
+  ##
+  containerSecurityContext:
+    enabled: false
+    runAsUser: 999
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+
+  ## PostgreSQL liveness probe
+  ##
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+    successThreshold: 1
+
+  ## PostgreSQL readiness probe
+  ##
+  readinessProbe:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+    successThreshold: 1
+
+## Patroni configuration
+##
+patroni:
+  ## @param patroni.image.registry Patroni image registry
+  ## @param patroni.image.repository Patroni image repository
+  ## @param patroni.image.tag Patroni image tag
+  ##
+  image:
+    registry: docker.io
+    repository: patroni/patroni
+    tag: "3.3.2"
+    pullPolicy: IfNotPresent
+
+  ## @param patroni.scope Patroni cluster scope name
+  ##
+  scope: postgres-cluster
+
+  ## @param patroni.ttl Patroni TTL
+  ##
+  ttl: 30
+
+  ## @param patroni.loopWait Patroni loop wait
+  ##
+  loopWait: 10
+
+  ## @param patroni.retryTimeout Patroni retry timeout
+  ##
+  retryTimeout: 10
+
+  ## @param patroni.maximumLagOnFailover Maximum lag on failover (in bytes)
+  ##
+  maximumLagOnFailover: 1048576
+
+  ## PostgreSQL parameters
+  ##
+  postgresql:
+    parameters:
+      max_connections: 100
+      shared_buffers: 256MB
+      effective_cache_size: 1GB
+      maintenance_work_mem: 64MB
+      checkpoint_completion_target: 0.9
+      wal_buffers: 7864kB
+      default_statistics_target: 100
+      random_page_cost: 4
+      effective_io_concurrency: 2
+      work_mem: 2621kB
+      min_wal_size: 1GB
+      max_wal_size: 4GB
+
+  ## Patroni pod annotations
+  ##
+  podAnnotations: {}
+
+  ## Patroni pod labels
+  ##
+  podLabels: {}
+
+## etcd configuration (DCS for Patroni)
+##
+etcd:
+  ## @param etcd.enabled Enable etcd deployment
+  ##
+  enabled: true
+
+  ## @param etcd.image.registry etcd image registry
+  ## @param etcd.image.repository etcd image repository
+  ## @param etcd.image.tag etcd image tag
+  ##
+  image:
+    registry: quay.io
+    repository: coreos/etcd
+    tag: "v3.5.14"
+    pullPolicy: IfNotPresent
+
+  ## @param etcd.replicaCount Number of etcd replicas
+  ##
+  replicaCount: 3
+
+  ## etcd resource requests and limits
+  ##
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+  ## etcd pod security context
+  ##
+  podSecurityContext:
+    enabled: false
+    fsGroup: 1001
+    fsGroupChangePolicy: "OnRootMismatch"
+
+  ## etcd container security context
+  ##
+  containerSecurityContext:
+    enabled: false
+    runAsUser: 1001
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+
+## Persistence configuration
+##
+persistence:
+  ## @param persistence.enabled Enable persistence using PVC
+  ##
+  enabled: true
+
+  ## @param persistence.storageClass PVC Storage Class
+  ##
+  storageClass: ""
+
+  ## @param persistence.accessModes PVC Access Modes
+  ##
+  accessModes:
+    - ReadWriteOnce
+
+  ## @param persistence.size PVC Storage Request
+  ##
+  size: 8Gi
+
+  ## @param persistence.annotations Annotations for the PVC
+  ##
+  annotations: {}
+
+## etcd Persistence configuration
+##
+etcdPersistence:
+  ## @param etcdPersistence.enabled Enable persistence for etcd
+  ##
+  enabled: true
+
+  ## @param etcdPersistence.storageClass PVC Storage Class for etcd
+  ##
+  storageClass: ""
+
+  ## @param etcdPersistence.accessModes PVC Access Modes for etcd
+  ##
+  accessModes:
+    - ReadWriteOnce
+
+  ## @param etcdPersistence.size PVC Storage Request for etcd
+  ##
+  size: 1Gi
+
+  ## @param etcdPersistence.annotations Annotations for the etcd PVC
+  ##
+  annotations: {}
+
+## Service configuration
+##
+service:
+  ## @param service.type Kubernetes service type
+  ##
+  type: ClusterIP
+
+  ## @param service.port PostgreSQL port
+  ##
+  port: 5432
+
+  ## @param service.annotations Service annotations
+  ##
+  annotations: {}
+
+  ## @param service.loadBalancerIP LoadBalancer IP if service type is LoadBalancer
+  ##
+  loadBalancerIP: ""
+
+## ServiceAccount configuration
+##
+serviceAccount:
+  ## @param serviceAccount.create Enable creation of ServiceAccount
+  ##
+  create: true
+
+  ## @param serviceAccount.name Name of the ServiceAccount
+  ##
+  name: ""
+
+  ## @param serviceAccount.annotations Annotations for the ServiceAccount
+  ##
+  annotations: {}
+
+## RBAC configuration
+##
+rbac:
+  ## @param rbac.create Create RBAC resources
+  ##
+  create: true
+
+## Pod Disruption Budget configuration
+##
+podDisruptionBudget:
+  ## @param podDisruptionBudget.enabled Enable PodDisruptionBudget
+  ##
+  enabled: false
+
+  ## @param podDisruptionBudget.minAvailable Minimum available pods
+  ##
+  minAvailable: 1
+
+## Network Policy configuration
+##
+networkPolicy:
+  ## @param networkPolicy.enabled Enable NetworkPolicy
+  ##
+  enabled: false
+
+## Node affinity configuration
+##
+affinity: {}
+
+## Node selector configuration
+##
+nodeSelector: {}
+
+## Tolerations configuration
+##
+tolerations: []
+
+## Pod labels
+##
+podLabels: {}
+
+## Pod annotations
+##
+podAnnotations: {}
+

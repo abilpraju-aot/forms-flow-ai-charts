@@ -1,0 +1,80 @@
+{{- if .Values.enabled }}
+---
+# Headless service for StatefulSet DNS
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "postgresql-patroni.fullname" . }}-headless
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-patroni.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: postgresql
+      port: {{ .Values.service.port }}
+      targetPort: postgresql
+      protocol: TCP
+    - name: patroni
+      port: 8008
+      targetPort: patroni
+      protocol: TCP
+  selector:
+    {{- include "postgresql-patroni.patroniLabels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+---
+# Service for read-write (master)
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "postgresql-patroni.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-patroni.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+    service-type: master
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  {{- if and (eq .Values.service.type "LoadBalancer") .Values.service.loadBalancerIP }}
+  loadBalancerIP: {{ .Values.service.loadBalancerIP }}
+  {{- end }}
+  ports:
+    - name: postgresql
+      port: {{ .Values.service.port }}
+      targetPort: postgresql
+      protocol: TCP
+  selector:
+    {{- include "postgresql-patroni.patroniLabels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+    role: master
+---
+# Service for read-only (replicas)
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "postgresql-patroni.fullname" . }}-replica
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-patroni.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+    service-type: replica
+spec:
+  type: ClusterIP
+  ports:
+    - name: postgresql
+      port: {{ .Values.service.port }}
+      targetPort: postgresql
+      protocol: TCP
+  selector:
+    {{- include "postgresql-patroni.patroniLabels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+    role: replica
+{{- end }}
+

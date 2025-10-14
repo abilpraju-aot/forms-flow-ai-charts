@@ -218,335 +218,180 @@ keycloak:
 
 postgresql-ha:
   enabled: true
-  ## @param fullnameOverride String to fully override common.names.fullname template
-  ##
+  ## Override the fullname to match the expected service name
   fullnameOverride: "forms-flow-idm-postgresql"
-  ## @section PostgreSQL with Repmgr parameters
-
-  ## PostgreSQL parameters
-  ##
+  
+  ## PostgreSQL configuration with Patroni
   postgresql:
-    ## ref: https://hub.docker.com/r/bitnami/postgresql/tags/
-    ## @param postgresql.image.registry [default: REGISTRY_NAME] PostgreSQL with Repmgr image registry
-    ## @param postgresql.image.repository [default: REPOSITORY_NAME/postgresql-repmgr] PostgreSQL with Repmgr image repository
-    ## @skip postgresql.image.tag PostgreSQL with Repmgr image tag
-    ## @param postgresql.image.digest PostgreSQL image digest in the way sha256:aa.... Please note this parameter, if set, will override the tag
-    ## @param postgresql.image.pullPolicy PostgreSQL with Repmgr image pull policy
-    ## @param postgresql.image.pullSecrets Specify docker-registry secret names as an array
-    ## @param postgresql.image.debug Specify if debug logs should be enabled
-    ##
+    ## PostgreSQL image configuration
     image:
       registry: docker.io
-      repository: bitnami/postgresql-repmgr
-      tag: 17.4.0-debian-12-r14
-    ## @param postgresql.replicaCount Number of replicas to deploy. Use an odd number. Having 3 replicas is the minimum to get quorum when promoting a new primary.
-    ##  
+      repository: postgres
+      tag: "16.3"
+      pullPolicy: IfNotPresent
+      pullSecrets: []
+    
+    ## Number of PostgreSQL replicas
     replicaCount: 3
-    ## @param postgresql.containerPorts.postgresql PostgreSQL port
-    ##  
-    containerPorts:
-      postgresql: 5432
-    ## K8s Security Context
-    ## https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
-    ## @param postgresql.podSecurityContext.enabled Enable security context for PostgreSQL with Repmgr
-    ## @param postgresql.podSecurityContext.fsGroupChangePolicy Set filesystem group change policy
-    ## @param postgresql.podSecurityContext.sysctls Set kernel settings using the sysctl interface
-    ## @param postgresql.podSecurityContext.supplementalGroups Set filesystem extra groups
-    ## @param postgresql.podSecurityContext.fsGroup Group ID for the PostgreSQL with Repmgr filesystem
-    ##
-    podSecurityContext:
-      enabled: false
-      fsGroupChangePolicy: Always
-      sysctls: []
-      supplementalGroups: []
-      fsGroup: 1001
-    ## Container Security Context
-    ## https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
-    ## @param postgresql.containerSecurityContext.enabled Enabled containers' Security Context
-    ## @param postgresql.containerSecurityContext.seLinuxOptions [object,nullable] Set SELinux options in container
-    ## @param postgresql.containerSecurityContext.runAsUser Set containers' Security Context runAsUser
-    ## @param postgresql.containerSecurityContext.runAsGroup Set containers' Security Context runAsGroup
-    ## @param postgresql.containerSecurityContext.runAsNonRoot Set container's Security Context runAsNonRoot
-    ## @param postgresql.containerSecurityContext.privileged Set container's Security Context privileged
-    ## @param postgresql.containerSecurityContext.readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem
-    ## @param postgresql.containerSecurityContext.allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation
-    ## @param postgresql.containerSecurityContext.capabilities.drop List of capabilities to be dropped
-    ## @param postgresql.containerSecurityContext.seccompProfile.type Set container's Security Context seccomp profile
-    ## e.g:
-    ##   containerSecurityContext:
-    ##     enabled: true
-    ##     capabilities:
-    ##       drop: ["NET_RAW"]
-    ##     readOnlyRootFilesystem: true
-    ##  
-    containerSecurityContext:
-      enabled: false
-      seLinuxOptions: {}
-      runAsUser: 1001
-      runAsGroup: 1001
-      runAsNonRoot: true
-      privileged: false
-      readOnlyRootFilesystem: true
-      allowPrivilegeEscalation: false
-      capabilities:
-        drop: ["ALL"]
-      seccompProfile:
-        type: "RuntimeDefault"
-    ## PostgreSQL container's liveness probe
-    ## ref: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#container-probes
-    ## @param postgresql.livenessProbe.enabled Enable livenessProbe
-    ## @param postgresql.livenessProbe.initialDelaySeconds Initial delay seconds for livenessProbe
-    ## @param postgresql.livenessProbe.periodSeconds Period seconds for livenessProbe
-    ## @param postgresql.livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
-    ## @param postgresql.livenessProbe.failureThreshold Failure threshold for livenessProbe
-    ## @param postgresql.livenessProbe.successThreshold Success threshold for livenessProbe
-    ##
-    livenessProbe:
-      enabled: false
-      initialDelaySeconds: 30
-      periodSeconds: 10
-      timeoutSeconds: 5
-      successThreshold: 1
-      failureThreshold: 6
-    ## PostgreSQL container's readiness probe
-    ## ref: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#container-probes
-    ## @param postgresql.readinessProbe.enabled Enable readinessProbe
-    ## @param postgresql.readinessProbe.initialDelaySeconds Initial delay seconds for readinessProbe
-    ## @param postgresql.readinessProbe.periodSeconds Period seconds for readinessProbe
-    ## @param postgresql.readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
-    ## @param postgresql.readinessProbe.failureThreshold Failure threshold for readinessProbe
-    ## @param postgresql.readinessProbe.successThreshold Success threshold for readinessProbe
-    ##
-    readinessProbe:
-      enabled: false
-      initialDelaySeconds: 5
-      periodSeconds: 10
-      timeoutSeconds: 5
-      successThreshold: 1
-      failureThreshold: 6
-    ## PostgreSQL configuration parameters
-    ## @param postgresql.username PostgreSQL username
-    ## @param postgresql.password PostgreSQL password
-    ## @param postgresql.database PostgreSQL database
-    ##      
+    
+    ## PostgreSQL authentication
+    database: "forms-flow-idm"
     username: postgres
     password: "postgres"
-    database: "forms-flow-idm"
-    ## @param postgresql.postgresPassword PostgreSQL password for the `postgres` user when `username` is not `postgres`
-    ## ref: https://github.com/bitnami/containers/tree/main/bitnami/postgresql#creating-a-database-user-on-first-run (see note!)
-    ##    
     postgresPassword: "changeme"
-    ## @param postgresql.usePasswordFile Set to `true` to mount PostgreSQL secret as a file instead of passing environment variable
-    ##
-    usePasswordFile: "false"
-    ## Repmgr configuration parameters
-    ## @param postgresql.repmgrUsername PostgreSQL Repmgr username
-    ## @param postgresql.repmgrPassword PostgreSQL Repmgr password
-    ## @param postgresql.repmgrDatabase PostgreSQL Repmgr database
-    ## @param postgresql.repmgrLogLevel Repmgr log level (DEBUG, INFO, NOTICE, WARNING, ERROR, ALERT, CRIT or EMERG)
-    ## @param postgresql.repmgrConnectTimeout Repmgr backend connection timeout (in seconds)
-    ## @param postgresql.repmgrReconnectAttempts Repmgr backend reconnection attempts
-    ## @param postgresql.repmgrReconnectInterval Repmgr backend reconnection interval (in seconds)
-    ## @param postgresql.repmgrFenceOldPrimary Set if fencing of old primary in multiple primary situation is desired
-    ## @param postgresql.repmgrChildNodesCheckInterval Repmgr child nodes check interval (in seconds)
-    ## @param postgresql.repmgrChildNodesConnectedMinCount Repmgr minimum number of connected child nodes before being considered as failed primary for fencing
-    ## @param postgresql.repmgrChildNodesDisconnectTimeout Repmgr time before node will be fenced when insufficient child nodes are detected (in seconds)
-    ##    
-    repmgrUsername: repmgr
-    repmgrPassword: "changeme"
-    repmgrDatabase: repmgr
-    repmgrLogLevel: NOTICE
-    repmgrConnectTimeout: 5
-    repmgrReconnectAttempts: 2
-    repmgrReconnectInterval: 3
-    repmgrFenceOldPrimary: false
-    repmgrChildNodesCheckInterval: 5
-    repmgrChildNodesConnectedMinCount: 1
-    repmgrChildNodesDisconnectTimeout: 30
-    ## @param postgresql.initdbScripts Dictionary of initdb scripts
-    ## Specify dictionary of scripts to be run at first boot
-    ## The allowed extensions are `.sh`, `.sql` and `.sql.gz`
-    ## ref: https://github.com/bitnami/charts/tree/main/bitnami/postgresql-ha#initialize-a-fresh-instance
-    ## e.g:
-    ## initdbScripts:
-    ##   my_init_script.sh: |
-    ##      #!/bin/sh
-    ##      echo "Do something."
-    ##
-    initdbScripts:
-      init_script.sql: |
-         GRANT pg_read_all_data TO postgres;
-         GRANT pg_write_all_data TO postgres;
-         GRANT USAGE ON SCHEMA public TO postgres;
-         GRANT CONNECT ON DATABASE "forms-flow-idm" to postgres;
-         GRANT ALL PRIVILEGES ON DATABASE "forms-flow-idm" to postgres;
-         GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO postgres;   
-
-         GRANT pg_read_all_data TO repmgr;
-         GRANT pg_write_all_data TO repmgr;
-         GRANT USAGE ON SCHEMA public TO repmgr;
-         GRANT CONNECT ON DATABASE "forms-flow-idm" to repmgr;
-         GRANT ALL PRIVILEGES ON DATABASE "forms-flow-idm" to repmgr;
-         GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO repmgr;
-
-         alter database "forms-flow-idm" set default_transaction_read_only = off;
-  ## @section Pgpool parameters
-
-  ## Pgpool parameters
-  ##
-  pgpool:
-    ## Bitnami Pgpool image
-    ## ref: https://hub.docker.com/r/bitnami/pgpool/tags/
-    ## @param pgpool.image.registry [default: REGISTRY_NAME] Pgpool image registry
-    ## @param pgpool.image.repository [default: REPOSITORY_NAME/pgpool] Pgpool image repository
-    ## @skip pgpool.image.tag Pgpool image tag
-    ## @param pgpool.image.digest Pgpool image digest in the way sha256:aa.... Please note this parameter, if set, will override the tag
-    ## @param pgpool.image.pullPolicy Pgpool image pull policy
-    ## @param pgpool.image.pullSecrets Specify docker-registry secret names as an array
-    ## @param pgpool.image.debug Specify if debug logs should be enabled
-    ##
-    image:
-      registry: docker.io
-      repository: bitnami/pgpool
-      tag: 4.6.0-debian-12-r4
-      digest: ""
-      ## Specify a imagePullPolicy. Defaults to 'Always' if image tag is 'latest', else set to 'IfNotPresent'
-      ## ref: https://kubernetes.io/docs/concepts/containers/images/#pre-pulled-images
-      ##
-      pullPolicy: IfNotPresent
-    ## @param pgpool.replicaCount The number of replicas to deploy
-    ##
-    replicaCount: 1
-    ## K8s Security Context
-    ## https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
-    ## @param pgpool.podSecurityContext.enabled Enable security context for Pgpool
-    ## @param pgpool.podSecurityContext.fsGroupChangePolicy Set filesystem group change policy
-    ## @param pgpool.podSecurityContext.sysctls Set kernel settings using the sysctl interface
-    ## @param pgpool.podSecurityContext.supplementalGroups Set filesystem extra groups
-    ## @param pgpool.podSecurityContext.fsGroup Group ID for the Pgpool filesystem
-    ##    
+    
+    ## Container ports
+    containerPorts:
+      postgresql: 5432
+    
+    ## Security Context
     podSecurityContext:
       enabled: false
-      fsGroupChangePolicy: Always
-      sysctls: []
-      supplementalGroups: []
-      fsGroup: 1001
-    ## Container Security Context
-    ## https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
-    ## @param pgpool.containerSecurityContext.enabled Enabled containers' Security Context
-    ## @param pgpool.containerSecurityContext.seLinuxOptions [object,nullable] Set SELinux options in container
-    ## @param pgpool.containerSecurityContext.runAsUser Set containers' Security Context runAsUser
-    ## @param pgpool.containerSecurityContext.runAsGroup Set containers' Security Context runAsGroup
-    ## @param pgpool.containerSecurityContext.runAsNonRoot Set container's Security Context runAsNonRoot
-    ## @param pgpool.containerSecurityContext.privileged Set container's Security Context privileged
-    ## @param pgpool.containerSecurityContext.readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem
-    ## @param pgpool.containerSecurityContext.allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation
-    ## @param pgpool.containerSecurityContext.capabilities.drop List of capabilities to be dropped
-    ## @param pgpool.containerSecurityContext.seccompProfile.type Set container's Security Context seccomp profile
-    ## e.g:
-    ##   containerSecurityContext:
-    ##     enabled: true
-    ##     capabilities:
-    ##       drop: ["NET_RAW"]
-    ##     readOnlyRootFilesystem: false
-    ##
+      fsGroup: 999
+      fsGroupChangePolicy: "OnRootMismatch"
+    
     containerSecurityContext:
-      seLinuxOptions: {}
       enabled: false
-      runAsUser: 1001
-      runAsGroup: 1001
+      runAsUser: 999
       runAsNonRoot: true
-      privileged: false
-      readOnlyRootFilesystem: true
       allowPrivilegeEscalation: false
       capabilities:
         drop: ["ALL"]
-      seccompProfile:
-        type: "RuntimeDefault"
-    ## Pgpool container's liveness probe
-    ## ref: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#container-probes
-    ## @param pgpool.livenessProbe.enabled Enable livenessProbe
-    ## @param pgpool.livenessProbe.initialDelaySeconds Initial delay seconds for livenessProbe
-    ## @param pgpool.livenessProbe.periodSeconds Period seconds for livenessProbe
-    ## @param pgpool.livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
-    ## @param pgpool.livenessProbe.failureThreshold Failure threshold for livenessProbe
-    ## @param pgpool.livenessProbe.successThreshold Success threshold for livenessProbe
-    ##
+    
+    ## Probes
     livenessProbe:
-      enabled: false
+      enabled: true
       initialDelaySeconds: 30
       periodSeconds: 10
       timeoutSeconds: 5
+      failureThreshold: 6
       successThreshold: 1
-      failureThreshold: 5
-    ## Pgpool container's readiness probe
-    ## ref: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#container-probes
-    ## @param pgpool.readinessProbe.enabled Enable readinessProbe
-    ## @param pgpool.readinessProbe.initialDelaySeconds Initial delay seconds for readinessProbe
-    ## @param pgpool.readinessProbe.periodSeconds Period seconds for readinessProbe
-    ## @param pgpool.readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
-    ## @param pgpool.readinessProbe.failureThreshold Failure threshold for readinessProbe
-    ## @param pgpool.readinessProbe.successThreshold Success threshold for readinessProbe
-    ##
+    
     readinessProbe:
-      enabled: false
+      enabled: true
       initialDelaySeconds: 5
-      periodSeconds: 5
+      periodSeconds: 10
       timeoutSeconds: 5
       successThreshold: 1
-      failureThreshold: 5  
-    ## @param pgpool.containerPorts.postgresql Pgpool port
-    ##
-    containerPorts:
-      postgresql: 5432
-    ## Credentials for the pgpool administrator
-    ## @param pgpool.adminUsername Pgpool Admin username
-    ## @param pgpool.adminPassword Pgpool Admin password
-    ##
-    adminUsername: admin
-    adminPassword: "changeme"
-  ## @section Persistence parameters
-
-  ## Enable persistence using Persistent Volume Claims
-  ## ref: https://kubernetes.io/docs/concepts/storage/persistent-volumes/
-  ##
-  persistence:
-    ## @param persistence.enabled Enable data persistence
-    ##
+      failureThreshold: 6
+    
+    ## Resources
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+      requests:
+        cpu: 250m
+        memory: 256Mi
+    
+    ## Init scripts for database setup
+    initdbScripts:
+      init_script.sql: |
+        GRANT pg_read_all_data TO postgres;
+        GRANT pg_write_all_data TO postgres;
+        GRANT USAGE ON SCHEMA public TO postgres;
+        GRANT CONNECT ON DATABASE "forms-flow-idm" to postgres;
+        GRANT ALL PRIVILEGES ON DATABASE "forms-flow-idm" to postgres;
+        GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO postgres;
+        alter database "forms-flow-idm" set default_transaction_read_only = off;
+  
+  ## Patroni configuration
+  patroni:
+    image:
+      registry: docker.io
+      repository: patroni/patroni
+      tag: "3.3.2"
+      pullPolicy: IfNotPresent
+    
+    ## Patroni cluster configuration
+    scope: forms-flow-idm-postgres
+    ttl: 30
+    loopWait: 10
+    retryTimeout: 10
+    maximumLagOnFailover: 1048576
+    
+    ## PostgreSQL parameters for Patroni
+    postgresql:
+      parameters:
+        max_connections: 100
+        shared_buffers: 256MB
+        effective_cache_size: 1GB
+        maintenance_work_mem: 64MB
+        checkpoint_completion_target: 0.9
+        wal_buffers: 7864kB
+        default_statistics_target: 100
+        random_page_cost: 4
+        effective_io_concurrency: 2
+        work_mem: 2621kB
+        min_wal_size: 1GB
+        max_wal_size: 4GB
+  
+  ## etcd configuration (DCS for Patroni)
+  etcd:
     enabled: true
-    ## @param persistence.storageClass Persistent Volume Storage Class
-    ## If defined, storageClassName: <storageClass>
-    ## If set to "-", storageClassName: "", which disables dynamic provisioning
-    ## If undefined (the default) or set to null, no storageClassName spec is
-    ## set, choosing the default provisioner.
-    ##  
+    image:
+      registry: quay.io
+      repository: coreos/etcd
+      tag: "v3.5.14"
+      pullPolicy: IfNotPresent
+    
+    replicaCount: 3
+    
+    resources:
+      limits:
+        cpu: 500m
+        memory: 512Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+    
+    podSecurityContext:
+      enabled: false
+      fsGroup: 1001
+    
+    containerSecurityContext:
+      enabled: false
+      runAsUser: 1001
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+  
+  ## Persistence configuration
+  persistence:
+    enabled: true
     storageClass: ""
-    ## @param persistence.mountPath The path the volume will be mounted at, useful when using different PostgreSQL images.
-    ##  
-    mountPath: /bitnami/postgresql
-    ## @param persistence.accessModes List of access modes of data volume
-    ##  
     accessModes:
       - ReadWriteOnce
     size: 8Gi
-  ## @section Traffic Exposure parameters
-
-  ## PostgreSQL service parameters
-  ##
+    annotations: {}
+  
+  ## etcd Persistence
+  etcdPersistence:
+    enabled: true
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+    annotations: {}
+  
+  ## Service configuration
   service:
-    ## @param service.type Kubernetes service type (`ClusterIP`, `NodePort` or `LoadBalancer`)
-    ##
     type: ClusterIP
-    ## @param service.ports.postgresql PostgreSQL port
-    ##
-    ports:
-      postgresql: 5432
-    ## @param service.portName PostgreSQL service port name
-    ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#multi-port-services
-    ##    
-    portName: postgresql
-    ## @param service.nodePorts.postgresql Kubernetes service nodePort
-    ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#type-nodeport
-    ##  
-    nodePorts:
-      postgresql: ""
+    port: 5432
+    annotations: {}
+  
+  ## ServiceAccount
+  serviceAccount:
+    create: true
+    name: ""
+    annotations: {}
+  
+  ## RBAC
+  rbac:
+    create: true
+  
+  ## Pod Disruption Budget
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1

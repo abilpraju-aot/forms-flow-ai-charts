@@ -1,0 +1,20 @@
+apiVersion: v2
+name: postgresql-patroni
+description: PostgreSQL HA cluster using Patroni and etcd
+type: application
+version: 1.0.0
+appVersion: "16.3"
+keywords:
+  - postgresql
+  - patroni
+  - database
+  - sql
+  - high-availability
+maintainers:
+  - name: forms-flow-ai
+home: https://github.com/forms-flow-ai
+sources:
+  - https://github.com/zalando/patroni
+  - https://www.postgresql.org/
+icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
+

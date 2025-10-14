@@ -1,0 +1,89 @@
+{{- if .Values.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "postgresql-patroni.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-patroni.labels" . | nindent 4 }}
+data:
+  patroni.yml: |
+    scope: {{ .Values.patroni.scope }}
+    name: ${POD_NAME}
+    namespace: {{ .Release.Namespace }}
+    
+    restapi:
+      listen: 0.0.0.0:8008
+      connect_address: ${POD_IP}:8008
+    
+    etcd:
+      hosts: {{ include "postgresql-patroni.etcd.serviceName" . }}.{{ .Release.Namespace }}.svc.cluster.local:2379
+    
+    bootstrap:
+      dcs:
+        ttl: {{ .Values.patroni.ttl }}
+        loop_wait: {{ .Values.patroni.loopWait }}
+        retry_timeout: {{ .Values.patroni.retryTimeout }}
+        maximum_lag_on_failover: {{ .Values.patroni.maximumLagOnFailover }}
+        postgresql:
+          use_pg_rewind: true
+          use_slots: true
+          parameters:
+            {{- range $key, $value := .Values.patroni.postgresql.parameters }}
+            {{ $key }}: {{ $value | quote }}
+            {{- end }}
+      
+      initdb:
+        - encoding: UTF8
+        - data-checksums
+      
+      pg_hba:
+        - host all all 0.0.0.0/0 md5
+        - host replication replicator 0.0.0.0/0 md5
+      
+      users:
+        admin:
+          password: ${PATRONI_SUPERUSER_PASSWORD}
+          options:
+            - createrole
+            - createdb
+        replicator:
+          password: ${PATRONI_REPLICATION_PASSWORD}
+          options:
+            - replication
+    
+    postgresql:
+      listen: 0.0.0.0:5432
+      connect_address: ${POD_IP}:5432
+      data_dir: /var/lib/postgresql/data/pgdata
+      pgpass: /tmp/pgpass
+      authentication:
+        replication:
+          username: replicator
+          password: ${PATRONI_REPLICATION_PASSWORD}
+        superuser:
+          username: postgres
+          password: ${PATRONI_SUPERUSER_PASSWORD}
+      parameters:
+        unix_socket_directories: '/var/run/postgresql'
+      create_replica_methods:
+        - basebackup
+      basebackup:
+        checkpoint: 'fast'
+    
+    tags:
+      nofailover: false
+      noloadbalance: false
+      clonefrom: false
+      nosync: false
+{{- if .Values.postgresql.initdbScripts }}
+  init-scripts.sh: |
+    #!/bin/bash
+    set -e
+    {{- range $key, $script := .Values.postgresql.initdbScripts }}
+    # Script: {{ $key }}
+    {{ $script }}
+    {{- end }}
+{{- end }}
+{{- end }}
+

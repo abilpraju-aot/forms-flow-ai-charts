@@ -1,0 +1,18 @@
+{{- if and .Values.enabled .Values.rbac.create -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "postgresql-patroni.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresql-patroni.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "postgresql-patroni.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "postgresql-patroni.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+
