@@ -124,13 +124,13 @@ resources:
 
 ## Security Context
 securityContext:
-  enabled: false
+  enabled: true
   fsGroup: 999
   runAsUser: 999
   runAsNonRoot: true
   
 containerSecurityContext:
-  enabled: false
+  enabled: true
   runAsUser: 999
   runAsNonRoot: true
   readOnlyRootFilesystem: false

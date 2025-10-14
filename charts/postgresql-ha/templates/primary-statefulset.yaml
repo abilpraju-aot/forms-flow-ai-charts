@@ -42,18 +42,14 @@ spec:
           command: ['sh', '-c']
           args:
             - |
-              mkdir -p {{ .Values.persistence.mountPath }}
-              chmod 700 {{ .Values.persistence.mountPath }}
-              mkdir -p /var/lib/postgresql/archive
-              chmod 700 /var/lib/postgresql/archive
+              mkdir -p {{ .Values.persistence.mountPath }}/{{ .Values.persistence.subPath }}
+              chmod 700 {{ .Values.persistence.mountPath }}/{{ .Values.persistence.subPath }}
+              chown -R 999:999 {{ .Values.persistence.mountPath }}/{{ .Values.persistence.subPath }}
           volumeMounts:
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}
-              subPath: {{ .Values.persistence.subPath }}
-          {{- if .Values.containerSecurityContext.enabled }}
           securityContext:
-            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          {{- end }}
+            runAsUser: 0
       containers:
         - name: postgresql
           image: {{ include "postgresql-ha.image" . }}
