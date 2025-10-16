@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "forms-flow-idm.keycloak.fullname" . }}-config
+  labels:
+    {{- include "forms-flow-idm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keycloak
+data:
+  KC_DB: postgres
+  KC_DB_URL_HOST: {{ include "forms-flow-idm.keycloak.dbHost" . | quote }}
+  KC_DB_URL_PORT: {{ .Values.keycloak.externalDatabase.port | quote }}
+  KC_DB_URL_DATABASE: {{ .Values.keycloak.externalDatabase.database | quote }}
+  KC_DB_USERNAME: {{ .Values.keycloak.externalDatabase.user | quote }}
+  KC_HTTP_RELATIVE_PATH: {{ .Values.keycloak.httpRelativePath | quote }}
+  KC_PROXY: {{ .Values.keycloak.proxy | quote }}
+  KC_HOSTNAME_STRICT: "false"
+  KC_HOSTNAME_STRICT_HTTPS: "false"
+  KC_HTTP_ENABLED: "true"
+  KC_HEALTH_ENABLED: "true"
+  KC_METRICS_ENABLED: "true"
+  {{- if eq (include "forms-flow-idm.keycloak.isClusteredMode" .) "true" }}
+  KC_CACHE_STACK: kubernetes
+  {{- else }}
+  KC_CACHE: local
+  {{- end }}
+

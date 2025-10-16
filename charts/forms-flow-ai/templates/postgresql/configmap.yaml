@@ -1,0 +1,36 @@
+{{- if .Values.postgresql-ha.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "forms-flow-ai.postgresql.fullname" . }}-config
+  labels:
+    {{- include "forms-flow-ai.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+data:
+  postgresql.conf: |
+    # PostgreSQL Configuration
+    listen_addresses = '*'
+    max_connections = 100
+    shared_buffers = 128MB
+    wal_level = replica
+    max_wal_senders = 10
+    max_replication_slots = 10
+    hot_standby = on
+    hot_standby_feedback = on
+{{- if .Values.postgresql-ha.postgresql.initdbScripts }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "forms-flow-ai.postgresql.fullname" . }}-init-scripts
+  labels:
+    {{- include "forms-flow-ai.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+data:
+{{- range $key, $value := .Values.postgresql-ha.postgresql.initdbScripts }}
+  {{ $key }}: |
+{{ $value | indent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}
+

@@ -1,15 +1,5 @@
 apiVersion: v2
 name: forms-flow-idm
+description: Forms Flow IDM - Identity Management with Keycloak using official images
 version: v8.1.0
-dependencies:
-  - name: keycloak
-    version: 24.5.0
-    repository: "https://charts.bitnami.com/bitnami"
-  - name: postgresql-ha
-    condition: postgresql-ha.enabled 
-    repository: https://charts.bitnami.com/bitnami
-    version: 15.3.11
-  - name: common
-    repository: https://charts.bitnami.com/bitnami
-    version: 2.27.0
 icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"

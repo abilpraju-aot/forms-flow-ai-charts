@@ -1,0 +1,64 @@
+{{- if and .Values.postgresql-ha.enabled (ne (include "forms-flow-idm.postgresql.isSingleInstance" .) "true") }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "forms-flow-idm.pgpool.fullname" . }}-config
+  labels:
+    {{- include "forms-flow-idm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: pgpool
+data:
+  pgpool.conf: |
+    listen_addresses = '*'
+    port = {{ .Values.postgresql-ha.pgpool.containerPorts.postgresql }}
+    socket_dir = '/tmp'
+    pcp_listen_addresses = '*'
+    pcp_port = 9898
+    pcp_socket_dir = '/tmp'
+    
+    # Connection Pooling
+    num_init_children = 32
+    max_pool = 4
+    child_life_time = 300
+    child_max_connections = 0
+    connection_life_time = 0
+    client_idle_limit = 0
+    
+    # Load Balancing
+    load_balance_mode = on
+    
+    # Health Check
+    health_check_period = 10
+    health_check_timeout = 20
+    health_check_user = '{{ .Values.postgresql-ha.postgresql.username }}'
+    health_check_password = '{{ .Values.postgresql-ha.postgresql.password }}'
+    health_check_database = '{{ .Values.postgresql-ha.postgresql.database }}'
+    health_check_max_retries = 3
+    health_check_retry_delay = 1
+    
+    # Failover and Failback
+    failover_on_backend_error = off
+    
+    # Backend PostgreSQL Servers
+    backend_hostname0 = '{{ include "forms-flow-idm.postgresql.fullname" . }}-0.{{ include "forms-flow-idm.postgresql.serviceName" . }}'
+    backend_port0 = {{ .Values.postgresql-ha.service.ports.postgresql }}
+    backend_weight0 = 1
+    backend_flag0 = 'ALWAYS_PRIMARY|DISALLOW_TO_FAILOVER'
+    
+    {{- $replicaCount := int .Values.postgresql-ha.postgresql.replicaCount }}
+    {{- range $i := until (sub $replicaCount 1) }}
+    {{- $idx := add $i 1 }}
+    backend_hostname{{ $idx }} = '{{ include "forms-flow-idm.postgresql.fullname" $ }}-{{ $idx }}.{{ include "forms-flow-idm.postgresql.serviceName" $ }}'
+    backend_port{{ $idx }} = {{ $.Values.postgresql-ha.service.ports.postgresql }}
+    backend_weight{{ $idx }} = 1
+    backend_flag{{ $idx }} = 'DISALLOW_TO_FAILOVER'
+    {{- end }}
+  
+  pool_hba.conf: |
+    local   all         all                               trust
+    host    all         all         0.0.0.0/0             md5
+    host    all         all         ::0/0                 md5
+  
+  pool_passwd: |
+    {{ .Values.postgresql-ha.pgpool.adminUsername }}:{{ .Values.postgresql-ha.pgpool.adminPassword | sha256sum }}
+{{- end }}
+

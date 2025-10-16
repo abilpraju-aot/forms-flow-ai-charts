@@ -1,16 +1,5 @@
 apiVersion: v2
 name: forms-flow-ai
-dependencies:
-  - name: postgresql-ha
-    condition: postgresql-ha.enabled 
-    repository: https://charts.bitnami.com/bitnami
-    version: 15.3.11
-  - name: common
-    repository: https://charts.bitnami.com/bitnami
-    version: 2.27.0
-  - name: mongodb
-    condition: mongodb.enabled 
-    repository: https://charts.bitnami.com/bitnami
-    version: 16.5.0
+description: Forms Flow AI - Helm chart for deploying forms-flow-ai with official container images
 version: v8.1.0
 icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"

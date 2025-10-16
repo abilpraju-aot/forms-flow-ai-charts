@@ -1,0 +1,36 @@
+{{- if .Values.keycloak.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "forms-flow-idm.keycloak.fullname" . }}
+  labels:
+    {{- include "forms-flow-idm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keycloak
+  {{- with .Values.keycloak.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.keycloak.ingress.ingressClassName }}
+  ingressClassName: {{ .Values.keycloak.ingress.ingressClassName }}
+  {{- end }}
+  {{- if .Values.keycloak.ingress.tls }}
+  tls:
+  - hosts:
+    - {{ .Values.keycloak.ingress.hostname }}
+    {{- if .Values.keycloak.ingress.extraTls }}
+    {{- toYaml .Values.keycloak.ingress.extraTls | nindent 2 }}
+    {{- end }}
+  {{- end }}
+  rules:
+  - host: {{ .Values.keycloak.ingress.hostname }}
+    http:
+      paths:
+      - path: /
+        pathType: {{ .Values.keycloak.ingress.pathtype | default "Prefix" }}
+        backend:
+          service:
+            name: {{ include "forms-flow-idm.keycloak.fullname" . }}
+            port:
+              name: {{ .Values.keycloak.ingress.servicePort | default "http" }}
+{{- end }}

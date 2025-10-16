@@ -1,0 +1,42 @@
+{{- if .Values.mongodb.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "forms-flow-ai.mongodb.fullname" . }}-config
+  labels:
+    {{- include "forms-flow-ai.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mongodb
+data:
+  mongodb.conf: |
+    # MongoDB Configuration
+    net:
+      port: {{ .Values.mongodb.containerPorts.mongodb }}
+      bindIp: 0.0.0.0
+    {{- if and .Values.mongodb.ssl.enabled }}
+      tls:
+        mode: {{ .Values.mongodb.ssl.mode }}
+        certificateKeyFile: /etc/ssl/mongodb/mongodb.pem
+        {{- if .Values.mongodb.ssl.CASecret }}
+        CAFile: /etc/ssl/mongodb/ca.pem
+        {{- end }}
+    {{- end }}
+    storage:
+      dbPath: /bitnami/mongodb/data
+      journal:
+        enabled: true
+      {{- if .Values.mongodb.directoryPerDB }}
+      directoryPerDB: true
+      {{- end }}
+    {{- if ne (include "forms-flow-ai.mongodb.isSingleInstance" .) "true" }}
+    replication:
+      replSetName: {{ .Values.mongodb.replicaSetName }}
+    {{- end }}
+    {{- if .Values.mongodb.auth.enabled }}
+    security:
+      authorization: enabled
+      {{- if ne (include "forms-flow-ai.mongodb.isSingleInstance" .) "true" }}
+      keyFile: /etc/mongodb-keyfile/mongodb-keyfile
+      {{- end }}
+    {{- end }}
+{{- end }}
+

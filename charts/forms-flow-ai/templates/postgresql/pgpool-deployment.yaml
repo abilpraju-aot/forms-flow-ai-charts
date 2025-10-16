@@ -1,0 +1,120 @@
+{{- if and .Values.postgresql-ha.enabled .Values.postgresql-ha.pgpool.enabled (ne (include "forms-flow-ai.postgresql.isSingleInstance" .) "true") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "forms-flow-ai.pgpool.fullname" . }}
+  labels:
+    {{- include "forms-flow-ai.labels" . | nindent 4 }}
+    app.kubernetes.io/component: pgpool
+spec:
+  replicas: {{ .Values.postgresql-ha.pgpool.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "forms-flow-ai.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: pgpool
+  template:
+    metadata:
+      labels:
+        {{- include "forms-flow-ai.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: pgpool
+    spec:
+      {{- if .Values.postgresql-ha.pgpool.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range .Values.postgresql-ha.pgpool.image.pullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      {{- if .Values.postgresql-ha.pgpool.podSecurityContext.enabled }}
+      securityContext:
+        fsGroup: {{ .Values.postgresql-ha.pgpool.podSecurityContext.fsGroup }}
+        {{- if .Values.postgresql-ha.pgpool.podSecurityContext.fsGroupChangePolicy }}
+        fsGroupChangePolicy: {{ .Values.postgresql-ha.pgpool.podSecurityContext.fsGroupChangePolicy }}
+        {{- end }}
+      {{- end }}
+      containers:
+      - name: pgpool
+        image: {{ include "forms-flow-ai.pgpool.image" . }}
+        imagePullPolicy: {{ .Values.postgresql-ha.pgpool.image.pullPolicy }}
+        {{- if .Values.postgresql-ha.pgpool.containerSecurityContext.enabled }}
+        securityContext:
+          runAsUser: {{ .Values.postgresql-ha.pgpool.containerSecurityContext.runAsUser }}
+          runAsGroup: {{ .Values.postgresql-ha.pgpool.containerSecurityContext.runAsGroup }}
+          runAsNonRoot: {{ .Values.postgresql-ha.pgpool.containerSecurityContext.runAsNonRoot }}
+          privileged: {{ .Values.postgresql-ha.pgpool.containerSecurityContext.privileged }}
+          readOnlyRootFilesystem: {{ .Values.postgresql-ha.pgpool.containerSecurityContext.readOnlyRootFilesystem }}
+          allowPrivilegeEscalation: {{ .Values.postgresql-ha.pgpool.containerSecurityContext.allowPrivilegeEscalation }}
+          {{- if .Values.postgresql-ha.pgpool.containerSecurityContext.capabilities }}
+          capabilities:
+            drop: {{ .Values.postgresql-ha.pgpool.containerSecurityContext.capabilities.drop | toJson }}
+          {{- end }}
+          {{- if .Values.postgresql-ha.pgpool.containerSecurityContext.seccompProfile }}
+          seccompProfile:
+            type: {{ .Values.postgresql-ha.pgpool.containerSecurityContext.seccompProfile.type }}
+          {{- end }}
+        {{- end }}
+        env:
+        - name: PGPOOL_BACKEND_NODES
+          value: "0:{{ include "forms-flow-ai.postgresql.fullname" . }}-0.{{ include "forms-flow-ai.postgresql.serviceName" . }}:{{ .Values.postgresql-ha.service.ports.postgresql }}{{ range $i := until (sub (int .Values.postgresql-ha.postgresql.replicaCount) 1) }},{{ add $i 1 }}:{{ include "forms-flow-ai.postgresql.fullname" $ }}-{{ add $i 1 }}.{{ include "forms-flow-ai.postgresql.serviceName" $ }}:{{ $.Values.postgresql-ha.service.ports.postgresql }}{{ end }}"
+        - name: PGPOOL_POSTGRES_USERNAME
+          value: {{ .Values.postgresql-ha.postgresql.username | quote }}
+        - name: PGPOOL_POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "forms-flow-ai.postgresql.fullname" . }}-secret
+              key: postgresql-password
+        - name: PGPOOL_SR_CHECK_USER
+          value: {{ .Values.postgresql-ha.postgresql.username | quote }}
+        - name: PGPOOL_SR_CHECK_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "forms-flow-ai.postgresql.fullname" . }}-secret
+              key: postgresql-password
+        - name: PGPOOL_ENABLE_LDAP
+          value: "no"
+        - name: PGPOOL_ADMIN_USERNAME
+          value: {{ .Values.postgresql-ha.pgpool.adminUsername | quote }}
+        - name: PGPOOL_ADMIN_PASSWORD
+          value: {{ .Values.postgresql-ha.pgpool.adminPassword | quote }}
+        - name: PGPOOL_ENABLE_LOAD_BALANCING
+          value: "yes"
+        - name: PGPOOL_DISABLE_LOAD_BALANCE_ON_WRITE
+          value: "transaction"
+        ports:
+        - name: postgresql
+          containerPort: {{ .Values.postgresql-ha.pgpool.containerPorts.postgresql }}
+          protocol: TCP
+        {{- if .Values.postgresql-ha.pgpool.livenessProbe.enabled }}
+        livenessProbe:
+          exec:
+            command:
+              - /bin/sh
+              - -c
+              - PGPASSWORD=${PGPOOL_POSTGRES_PASSWORD} psql -U {{ .Values.postgresql-ha.postgresql.username }} -h 127.0.0.1 -p {{ .Values.postgresql-ha.pgpool.containerPorts.postgresql }} -d {{ .Values.postgresql-ha.postgresql.database }} -c "SELECT 1"
+          initialDelaySeconds: {{ .Values.postgresql-ha.pgpool.livenessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.postgresql-ha.pgpool.livenessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.postgresql-ha.pgpool.livenessProbe.timeoutSeconds }}
+          successThreshold: {{ .Values.postgresql-ha.pgpool.livenessProbe.successThreshold }}
+          failureThreshold: {{ .Values.postgresql-ha.pgpool.livenessProbe.failureThreshold }}
+        {{- end }}
+        {{- if .Values.postgresql-ha.pgpool.readinessProbe.enabled }}
+        readinessProbe:
+          exec:
+            command:
+              - /bin/sh
+              - -c
+              - PGPASSWORD=${PGPOOL_POSTGRES_PASSWORD} psql -U {{ .Values.postgresql-ha.postgresql.username }} -h 127.0.0.1 -p {{ .Values.postgresql-ha.pgpool.containerPorts.postgresql }} -d {{ .Values.postgresql-ha.postgresql.database }} -c "SELECT 1"
+          initialDelaySeconds: {{ .Values.postgresql-ha.pgpool.readinessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.postgresql-ha.pgpool.readinessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.postgresql-ha.pgpool.readinessProbe.timeoutSeconds }}
+          successThreshold: {{ .Values.postgresql-ha.pgpool.readinessProbe.successThreshold }}
+          failureThreshold: {{ .Values.postgresql-ha.pgpool.readinessProbe.failureThreshold }}
+        {{- end }}
+        volumeMounts:
+        - name: config
+          mountPath: /config
+      volumes:
+      - name: config
+        configMap:
+          name: {{ include "forms-flow-ai.pgpool.fullname" . }}-config
+{{- end }}
+

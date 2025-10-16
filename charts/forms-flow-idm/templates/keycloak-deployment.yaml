@@ -1,0 +1,120 @@
+{{- if ne (include "forms-flow-idm.keycloak.isClusteredMode" .) "true" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "forms-flow-idm.keycloak.fullname" . }}
+  labels:
+    {{- include "forms-flow-idm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keycloak
+spec:
+  replicas: {{ .Values.keycloak.replicas }}
+  selector:
+    matchLabels:
+      {{- include "forms-flow-idm.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: keycloak
+  template:
+    metadata:
+      labels:
+        {{- include "forms-flow-idm.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: keycloak
+    spec:
+      {{- if .Values.keycloak.podSecurityContext.enabled }}
+      securityContext:
+        fsGroup: {{ .Values.keycloak.podSecurityContext.fsGroup }}
+        {{- if .Values.keycloak.podSecurityContext.fsGroupChangePolicy }}
+        fsGroupChangePolicy: {{ .Values.keycloak.podSecurityContext.fsGroupChangePolicy }}
+        {{- end }}
+      {{- end }}
+      {{- if .Values.keycloak.initContainers }}
+      initContainers:
+{{ toYaml .Values.keycloak.initContainers | indent 6 }}
+      {{- end }}
+      containers:
+      - name: keycloak
+        image: {{ include "forms-flow-idm.keycloak.image" . }}
+        imagePullPolicy: IfNotPresent
+        {{- if .Values.keycloak.containerSecurityContext.enabled }}
+        securityContext:
+          runAsUser: 1001
+          runAsNonRoot: true
+        {{- end }}
+        env:
+        - name: KEYCLOAK_ADMIN
+          value: {{ .Values.keycloak.auth.adminUser | quote }}
+        - name: KEYCLOAK_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "forms-flow-idm.keycloak.fullname" . }}-secret
+              key: admin-password
+        - name: KC_DB_PASSWORD
+          {{- if .Values.keycloak.postgresql.enabled }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "forms-flow-idm.postgresql.fullname" . }}-secret
+              key: postgresql-password
+          {{- else }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "forms-flow-idm.keycloak.fullname" . }}-secret
+              key: db-password
+          {{- end }}
+        {{- range .Values.keycloak.extraEnvVars }}
+        - name: {{ .name }}
+          value: {{ .value | quote }}
+        {{- end }}
+        envFrom:
+        - configMapRef:
+            name: {{ include "forms-flow-idm.keycloak.fullname" . }}-config
+        command:
+          - /opt/keycloak/bin/kc.sh
+        args:
+          - start
+          {{- if .Values.keycloak.production }}
+          - --optimized
+          {{- else }}
+          - --dev
+          {{- end }}
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        - name: https
+          containerPort: 8443
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: {{ .Values.keycloak.httpRelativePath }}health/live
+            port: http
+          initialDelaySeconds: 120
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 6
+        readinessProbe:
+          httpGet:
+            path: {{ .Values.keycloak.httpRelativePath }}health/ready
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 6
+        {{- if .Values.keycloak.resources }}
+        resources:
+{{ toYaml .Values.keycloak.resources | indent 10 }}
+        {{- end }}
+        volumeMounts:
+        {{- if .Values.keycloak.extraVolumeMounts }}
+{{ toYaml .Values.keycloak.extraVolumeMounts | indent 8 }}
+        {{- end }}
+        - name: empty-dir
+          mountPath: /tmp
+          subPath: tmp
+        - name: empty-dir
+          mountPath: /opt/keycloak/data
+          subPath: data
+      volumes:
+      - name: empty-dir
+        emptyDir: {}
+      {{- if .Values.keycloak.extraVolumes }}
+{{ toYaml .Values.keycloak.extraVolumes | indent 6 }}
+      {{- end }}
+{{- end }}

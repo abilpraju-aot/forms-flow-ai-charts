@@ -1,0 +1,20 @@
+{{- if and .Values.postgresql-ha.enabled (ne (include "forms-flow-idm.postgresql.isSingleInstance" .) "true") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "forms-flow-idm.pgpool.fullname" . }}
+  labels:
+    {{- include "forms-flow-idm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: pgpool
+spec:
+  type: {{ .Values.postgresql-ha.service.type }}
+  ports:
+  - name: {{ .Values.postgresql-ha.service.portName }}
+    port: {{ .Values.postgresql-ha.service.ports.postgresql }}
+    targetPort: postgresql
+    protocol: TCP
+  selector:
+    {{- include "forms-flow-idm.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: pgpool
+{{- end }}
+

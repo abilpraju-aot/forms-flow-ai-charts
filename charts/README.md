@@ -1,0 +1,539 @@
+# Forms Flow AI Helm Charts - Official Images
+
+Production-ready Helm charts for deploying Forms Flow AI using official container images (no Bitnami dependencies).
+
+## Overview
+
+This Helm chart deploys Forms Flow AI with the following official images:
+
+- **PostgreSQL**: `postgres:17-alpine` (Official PostgreSQL)
+- **MongoDB**: `mongo:8.0` (Official MongoDB)
+- **Keycloak**: `quay.io/keycloak/keycloak:26.1.4` (Official Keycloak)
+- **Pgpool**: `pgpool/pgpool:4.6` (Official Pgpool-II)
+
+## Features
+
+✅ **No Vendor Lock-in** - Uses official upstream images  
+✅ **High Availability** - Built-in support for HA deployments  
+✅ **SSL/TLS Support** - MongoDB SSL with auto-generated or custom certificates  
+✅ **Connection Pooling** - Pgpool-II for PostgreSQL connection management  
+✅ **Replica Sets** - MongoDB replica set configuration  
+✅ **Clustering** - Keycloak clustering with Infinispan  
+✅ **Flexible Architecture** - Single instance or HA mode  
+✅ **Production Ready** - Security contexts, resource limits, probes  
+✅ **Easy Migration** - From Bitnami charts with comprehensive guide  
+
+## Quick Start
+
+### Prerequisites
+
+- Kubernetes 1.24+
+- Helm 3.8+
+- kubectl configured
+- 4+ CPU cores, 8+ GB RAM (single instance)
+- 12+ CPU cores, 24+ GB RAM (HA mode)
+
+### Installation
+
+#### 1. Development (Single Instance)
+
+```bash
+helm install forms-flow-ai ./charts/forms-flow-ai \
+  --namespace forms-flow \
+  --create-namespace \
+  --values charts/examples/values-single-instance.yaml \
+  --set Domain=dev.example.com
+```
+
+#### 2. Production (High Availability)
+
+```bash
+helm install forms-flow-ai ./charts/forms-flow-ai \
+  --namespace forms-flow \
+  --create-namespace \
+  --values charts/examples/values-ha-with-ssl.yaml \
+  --set Domain=prod.example.com
+```
+
+#### 3. Install Identity Management
+
+```bash
+helm install forms-flow-idm ./charts/forms-flow-idm \
+  --namespace forms-flow \
+  --values charts/examples/values-ha-with-ssl.yaml
+```
+
+### Verify Installation
+
+```bash
+# Check pods
+kubectl get pods -n forms-flow
+
+# Check services
+kubectl get svc -n forms-flow
+
+# Get Keycloak admin password
+kubectl get secret forms-flow-idm-keycloak-secret \
+  -n forms-flow \
+  -o jsonpath="{.data.admin-password}" | base64 -d
+```
+
+## Chart Structure
+
+```
+charts/
+├── forms-flow-ai/              # Main application chart
+│   ├── templates/
+│   │   ├── postgresql/         # PostgreSQL HA templates
+│   │   │   ├── statefulset.yaml
+│   │   │   ├── service.yaml
+│   │   │   ├── service-primary.yaml
+│   │   │   ├── service-read.yaml
+│   │   │   ├── configmap.yaml
+│   │   │   ├── secrets.yaml
+│   │   │   ├── pgpool-deployment.yaml
+│   │   │   ├── pgpool-configmap.yaml
+│   │   │   └── pgpool-service.yaml
+│   │   ├── mongodb/            # MongoDB replica set templates
+│   │   │   ├── statefulset.yaml
+│   │   │   ├── service.yaml
+│   │   │   ├── service-external.yaml
+│   │   │   ├── configmap.yaml
+│   │   │   ├── configmap-scripts.yaml
+│   │   │   └── secrets.yaml
+│   │   └── _helpers.tpl        # Helper functions
+│   ├── Chart.yaml
+│   └── values.yaml
+├── forms-flow-idm/             # Identity management chart
+│   ├── templates/
+│   │   ├── keycloak-statefulset.yaml    # For clustered mode
+│   │   ├── keycloak-deployment.yaml     # For standalone mode
+│   │   ├── keycloak-service.yaml
+│   │   ├── keycloak-ingress.yaml
+│   │   ├── keycloak-configmap.yaml
+│   │   ├── keycloak-secrets.yaml
+│   │   ├── postgresql-statefulset.yaml
+│   │   ├── postgresql-service.yaml
+│   │   ├── postgresql-configmap.yaml
+│   │   ├── postgresql-secrets.yaml
+│   │   ├── pgpool-deployment.yaml
+│   │   ├── pgpool-configmap.yaml
+│   │   ├── pgpool-service.yaml
+│   │   └── _helpers.tpl
+│   ├── Chart.yaml
+│   └── values.yaml
+├── examples/
+│   ├── values-single-instance.yaml      # Development config
+│   └── values-ha-with-ssl.yaml          # Production config
+├── MIGRATION_GUIDE.md          # Bitnami to official images migration
+├── DEPLOYMENT_GUIDE.md         # Comprehensive deployment guide
+└── README.md                   # This file
+```
+
+## Configuration
+
+### Key Configuration Options
+
+#### PostgreSQL
+
+```yaml
+postgresql-ha:
+  enabled: true
+  architecture: replicaset  # or standalone
+  postgresql:
+    replicaCount: 3  # 1 for standalone
+    image:
+      repository: postgres
+      tag: 17-alpine
+    password: "secure-password"
+    database: "forms-flow-ai"
+  pgpool:
+    enabled: true  # false for standalone
+  persistence:
+    enabled: true
+    size: 20Gi
+```
+
+#### MongoDB
+
+```yaml
+mongodb:
+  enabled: true
+  architecture: replicaset  # or standalone
+  replicaCount: 3  # 1 for standalone
+  image:
+    repository: mongo
+    tag: "8.0"
+  auth:
+    rootPassword: "secure-password"
+    passwords: ["db-password"]
+    databases: [formsflow]
+  ssl:
+    enabled: true  # Enable SSL
+    mode: requireSSL
+    autoGenerated: true  # Or use custom certs
+  persistence:
+    enabled: true
+    size: 20Gi
+```
+
+#### Keycloak
+
+```yaml
+keycloak:
+  replicas: 3  # 1 for standalone
+  architecture: clustered  # or standalone
+  image:
+    registry: quay.io
+    repository: keycloak/keycloak
+    tag: "26.1.4"
+  auth:
+    adminUser: admin
+    adminPassword: "secure-password"
+  cache:
+    enabled: true  # false for standalone
+  ingress:
+    enabled: true
+    hostname: auth.example.com
+  externalDatabase:
+    host: "forms-flow-idm-postgresql-pgpool"
+    password: "db-password"
+```
+
+### Architecture Modes
+
+#### Single Instance (Development)
+
+**Features:**
+- 1 replica per component
+- No replication
+- Minimal resources
+- Fast startup
+
+**Use for:**
+- Development
+- Testing
+- Demos
+
+**Example:**
+```yaml
+postgresql-ha:
+  architecture: standalone
+  postgresql:
+    replicaCount: 1
+  pgpool:
+    enabled: false
+
+mongodb:
+  architecture: standalone
+  replicaCount: 1
+
+keycloak:
+  replicas: 1
+  architecture: standalone
+```
+
+#### High Availability (Production)
+
+**Features:**
+- 3+ replicas per component
+- Automatic failover
+- SSL/TLS support
+- Connection pooling
+- Load balancing
+
+**Use for:**
+- Production
+- Critical systems
+- High traffic
+
+**Example:**
+```yaml
+postgresql-ha:
+  architecture: replicaset
+  postgresql:
+    replicaCount: 3
+  pgpool:
+    enabled: true
+
+mongodb:
+  architecture: replicaset
+  replicaCount: 3
+  ssl:
+    enabled: true
+
+keycloak:
+  replicas: 3
+  architecture: clustered
+  cache:
+    enabled: true
+```
+
+## Documentation
+
+- **[MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md)** - Complete guide for migrating from Bitnami charts
+- **[DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md)** - Detailed deployment instructions and best practices
+- **[examples/](./examples/)** - Example configuration files
+
+## Common Tasks
+
+### Upgrade Chart
+
+```bash
+helm upgrade forms-flow-ai ./charts/forms-flow-ai \
+  -n forms-flow \
+  -f my-values.yaml
+```
+
+### Scale Components
+
+```bash
+# Scale MongoDB replicas
+helm upgrade forms-flow-ai ./charts/forms-flow-ai \
+  -n forms-flow \
+  --set mongodb.replicaCount=5 \
+  --reuse-values
+
+# Scale Keycloak replicas
+helm upgrade forms-flow-idm ./charts/forms-flow-idm \
+  -n forms-flow \
+  --set keycloak.replicas=5 \
+  --reuse-values
+```
+
+### Backup Databases
+
+```bash
+# PostgreSQL
+kubectl exec -it <postgres-pod> -n forms-flow -- \
+  pg_dumpall -U postgres > backup.sql
+
+# MongoDB
+kubectl exec -it <mongodb-pod> -n forms-flow -- \
+  mongodump --out=/backup --username=root --password=<password>
+```
+
+### Enable SSL for MongoDB
+
+```yaml
+mongodb:
+  ssl:
+    enabled: true
+    mode: requireSSL
+    autoGenerated: true  # Auto-generate certificates
+```
+
+Or with custom certificates:
+
+```bash
+# Create secret
+kubectl create secret generic mongodb-ssl \
+  --from-file=mongodb.pem=/path/to/cert.pem \
+  -n forms-flow
+```
+
+```yaml
+mongodb:
+  ssl:
+    enabled: true
+    mode: requireSSL
+    autoGenerated: false
+    certificatesSecret: "mongodb-ssl"
+```
+
+### Troubleshooting
+
+#### View Pod Logs
+
+```bash
+kubectl logs -f <pod-name> -n forms-flow
+```
+
+#### Check Pod Status
+
+```bash
+kubectl describe pod <pod-name> -n forms-flow
+```
+
+#### Test Database Connectivity
+
+```bash
+# PostgreSQL
+kubectl exec -it <postgres-pod> -n forms-flow -- \
+  psql -U postgres -c "SELECT version();"
+
+# MongoDB
+kubectl exec -it <mongodb-pod> -n forms-flow -- \
+  mongosh --eval "db.version()"
+```
+
+#### View Replica Set Status
+
+```bash
+kubectl exec -it <mongodb-pod> -n forms-flow -- \
+  mongosh --eval "rs.status()" --username=root --password=<password>
+```
+
+## Security Best Practices
+
+1. **Change Default Passwords**
+   - PostgreSQL admin and user passwords
+   - MongoDB root and database passwords
+   - Keycloak admin password
+
+2. **Enable SSL/TLS**
+   - MongoDB SSL in production
+   - Keycloak TLS termination
+   - PostgreSQL SSL (optional)
+
+3. **Use Secrets Management**
+   - External secrets operator
+   - HashiCorp Vault
+   - Kubernetes secrets with encryption at rest
+
+4. **Apply Security Contexts**
+   - Run as non-root user
+   - Read-only root filesystem where possible
+   - Drop unnecessary capabilities
+
+5. **Network Policies**
+   - Restrict pod-to-pod communication
+   - Limit external access
+   - Use service mesh (optional)
+
+6. **Resource Limits**
+   - Set CPU and memory limits
+   - Prevent resource exhaustion
+   - Enable HPA for auto-scaling
+
+## Migration from Bitnami
+
+If you're migrating from Bitnami charts, see [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for:
+
+- Step-by-step migration process
+- Data migration strategies
+- Configuration changes
+- Rollback procedures
+- Troubleshooting tips
+
+## Performance Tuning
+
+### PostgreSQL
+
+```yaml
+postgresql-ha:
+  postgresql:
+    resources:
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+      requests:
+        cpu: 1000m
+        memory: 2Gi
+```
+
+### MongoDB
+
+```yaml
+mongodb:
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+    requests:
+      cpu: 1000m
+      memory: 2Gi
+```
+
+### Keycloak
+
+```yaml
+keycloak:
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 3Gi
+    requests:
+      cpu: 500m
+      memory: 2Gi
+  extraEnvVars:
+    - name: JAVA_OPTS
+      value: "-Xms2g -Xmx2g"
+```
+
+## Monitoring
+
+### Prometheus Integration
+
+```yaml
+# Enable ServiceMonitor for Prometheus
+postgresql-ha:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+
+mongodb:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+
+keycloak:
+  metrics:
+    enabled: true
+```
+
+### Grafana Dashboards
+
+- PostgreSQL: Dashboard ID 9628
+- MongoDB: Dashboard ID 2583
+- Keycloak: Dashboard ID 10441
+
+## Support
+
+### Resources
+
+- Official PostgreSQL Docs: https://www.postgresql.org/docs/
+- Official MongoDB Docs: https://docs.mongodb.com/
+- Official Keycloak Docs: https://www.keycloak.org/documentation
+- Pgpool Documentation: https://www.pgpool.net/docs/
+
+### Issues
+
+For bugs or feature requests, please open an issue in the repository.
+
+## License
+
+[Add your license information here]
+
+## Contributing
+
+[Add contributing guidelines here]
+
+## Changelog
+
+### v8.1.0 (Current)
+
+- ✅ Removed Bitnami dependencies
+- ✅ Added official PostgreSQL support (postgres:17-alpine)
+- ✅ Added official MongoDB support (mongo:8.0)
+- ✅ Added official Keycloak support (keycloak:26.1.4)
+- ✅ Added official Pgpool support (pgpool/pgpool:4.6)
+- ✅ Implemented MongoDB SSL support
+- ✅ Added single instance and HA deployment modes
+- ✅ Created comprehensive migration guide
+- ✅ Added example configurations
+- ✅ Enhanced security contexts
+- ✅ Improved documentation
+
+## Credits
+
+Forms Flow AI Helm Charts maintained by [Your Organization]
+
+Built with official container images from:
+- PostgreSQL Foundation
+- MongoDB Inc.
+- Keycloak (Red Hat)
+- Pgpool Global Development Group
+

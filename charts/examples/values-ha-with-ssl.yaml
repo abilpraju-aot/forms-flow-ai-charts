@@ -1,0 +1,318 @@
+# Example configuration for High-Availability deployment with SSL
+# This configuration deploys all components with replication and SSL support
+# Suitable for production environments
+
+Domain: example.local
+
+# PostgreSQL - High Availability with 3 replicas
+postgresql-ha:
+  enabled: true
+  architecture: replicaset
+  postgresql:
+    replicaCount: 3
+    image:
+      registry: docker.io
+      repository: postgres
+      tag: 17-alpine
+      pullPolicy: IfNotPresent
+      pullSecrets:
+        - forms-flow-auth
+    username: postgres
+    password: "postgres"
+    database: "forms-flow-ai"
+    postgresPassword: "changeme"
+    repmgrUsername: repmgr
+    repmgrPassword: "changeme"
+    repmgrDatabase: repmgr
+    containerPorts:
+      postgresql: 5432
+    podSecurityContext:
+      enabled: true
+      fsGroup: 1001
+      fsGroupChangePolicy: Always
+    containerSecurityContext:
+      enabled: true
+      runAsUser: 1001
+      runAsGroup: 1001
+      runAsNonRoot: true
+      privileged: false
+      readOnlyRootFilesystem: false
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: "RuntimeDefault"
+    livenessProbe:
+      enabled: true
+      initialDelaySeconds: 30
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 6
+    readinessProbe:
+      enabled: true
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 6
+    initdbScripts:
+      init_script.sql: |
+        CREATE DATABASE "forms-flow-admin";
+        CREATE DATABASE "forms-flow-analytics";
+        CREATE DATABASE "forms-flow-api";
+        CREATE DATABASE "forms-flow-bpm";
+        GRANT ALL PRIVILEGES ON DATABASE "forms-flow-admin" to postgres;
+        GRANT ALL PRIVILEGES ON DATABASE "forms-flow-analytics" to postgres;
+        GRANT ALL PRIVILEGES ON DATABASE "forms-flow-api" to postgres;
+        GRANT ALL PRIVILEGES ON DATABASE "forms-flow-bpm" to postgres;
+        set transaction read write;
+        alter database "forms-flow-bpm" set default_transaction_read_only = off;
+        alter database "forms-flow-api" set default_transaction_read_only = off;
+        alter database "forms-flow-analytics" set default_transaction_read_only = off;
+        alter database "forms-flow-admin" set default_transaction_read_only = off;
+  pgpool:
+    enabled: true  # Enable Pgpool for connection pooling
+    replicaCount: 1
+    image:
+      registry: docker.io
+      repository: pgpool/pgpool
+      tag: "4.6"
+      pullPolicy: IfNotPresent
+      pullSecrets:
+        - forms-flow-auth
+    adminUsername: admin
+    adminPassword: "changeme"
+    containerPorts:
+      postgresql: 5432
+    podSecurityContext:
+      enabled: true
+      fsGroup: 1001
+      fsGroupChangePolicy: Always
+    containerSecurityContext:
+      enabled: true
+      runAsUser: 1001
+      runAsGroup: 1001
+      runAsNonRoot: true
+      privileged: false
+      readOnlyRootFilesystem: false
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: "RuntimeDefault"
+    livenessProbe:
+      enabled: true
+      initialDelaySeconds: 30
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+    readinessProbe:
+      enabled: true
+      initialDelaySeconds: 5
+      periodSeconds: 5
+      timeoutSeconds: 5
+      failureThreshold: 5
+  persistence:
+    enabled: true
+    storageClass: ""
+    size: 8Gi
+    accessModes:
+      - ReadWriteOnce
+  service:
+    type: ClusterIP
+    ports:
+      postgresql: 5432
+    portName: postgresql
+
+# MongoDB - High Availability with Replica Set and SSL
+mongodb:
+  enabled: true
+  architecture: replicaset
+  replicaCount: 3
+  image:
+    registry: docker.io
+    repository: mongo
+    tag: "8.0"
+    pullPolicy: IfNotPresent
+    pullSecrets:
+      - forms-flow-auth
+  fullnameOverride: "forms-flow-ai-mongodb"
+  clusterDomain: cluster.local
+  auth:
+    enabled: true
+    rootUser: root
+    rootPassword: "changeme"
+    usernames:
+      - mongodb
+    passwords:
+      - changeme
+    databases:
+      - formsflow
+    replicaSetKey: "formsflow"
+  replicaSetName: rs0
+  replicaSetHostnames: true
+  directoryPerDB: false
+  containerPorts:
+    mongodb: 27017
+  podSecurityContext:
+    enabled: true
+    fsGroupChangePolicy: Always
+    fsGroup: 1001
+  containerSecurityContext:
+    enabled: true
+    runAsUser: 1001
+    runAsGroup: 1001
+    runAsNonRoot: true
+    privileged: false
+    readOnlyRootFilesystem: false
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: "RuntimeDefault"
+  service:
+    nameOverride: "forms-flow-ai-mongodb"
+    type: ClusterIP
+    portName: mongodb
+    ports:
+      mongodb: 27017
+  persistence:
+    enabled: true
+    storageClass: ""
+    size: 8Gi
+    accessModes:
+      - ReadWriteOnce
+    mountPath: /bitnami/mongodb
+  serviceAccount:
+    create: true
+  arbiter:
+    enabled: false
+  # SSL Configuration - Auto-generate self-signed certificates
+  ssl:
+    enabled: true
+    mode: requireSSL  # Options: allowSSL, preferSSL, requireSSL
+    autoGenerated: true  # Auto-generate self-signed certificates
+    certificatesSecret: ""  # Or provide your own certificate secret
+    CASecret: ""  # Optional CA certificate secret
+
+# Keycloak - Clustered Mode (for forms-flow-idm)
+keycloak:
+  replicas: 3
+  architecture: clustered
+  image:
+    registry: quay.io
+    repository: keycloak/keycloak
+    tag: "26.1.4"
+    pullPolicy: IfNotPresent
+  auth:
+    adminUser: admin
+    adminPassword: admin
+  production: true
+  proxy: edge
+  httpRelativePath: /auth/
+  cache:
+    enabled: true  # Enable Infinispan clustering
+  tls:
+    enabled: true
+    autoGenerated: true
+  extraEnvVars:
+    - name: KEYCLOAK_ADMIN_USER
+      value: admin
+    - name: KEYCLOAK_EXTRA_ARGS
+      value: "--import-realm"
+    - name: KEYCLOAK_PROXY_ADDRESS_FORWARDING
+      value: "true"
+    - name: KEYCLOAK_ENABLE_HTTPS
+      value: "false"
+    - name: JAVA_OPTS
+      value: >-
+        -Dkeycloak.profile.feature.scripts=enabled
+        -Dkeycloak.profile.feature.upload_scripts=enabled
+        -Djava.net.preferIPv4Stack=true
+  extraVolumeMounts:
+    - name: empty-dir
+      mountPath: "/opt/bitnami/keycloak/data/import"
+      subPath: import
+      readOnly: false
+    - mountPath: /opt/bitnami/keycloak/themes
+      name: empty-dir
+      subPath: themes
+  initContainers:
+    - name: formsflow-themes
+      image: formsflow/keycloak-customizations:v7.0.0
+      imagePullPolicy: Always
+      securityContext:
+        runAsUser: 1001
+      command: ["/bin/sh","-c"]
+      args:
+      - "mkdir -p /opt/bitnami/keycloak/themes /opt/bitnami/keycloak/providers /opt/bitnami/keycloak/import && \
+         cp -rf /custom/themes/* /opt/bitnami/keycloak/themes && \
+         cp -rf /custom/imports/* /opt/bitnami/keycloak/import && \
+         cp -rf /custom/providers/* /opt/bitnami/keycloak/providers"
+      volumeMounts:
+      - mountPath: /opt/bitnami/keycloak
+        name: empty-dir
+  postgresql:
+    enabled: false
+  externalDatabase:
+    host: "forms-flow-idm-postgresql-pgpool"
+    port: 5432
+    user: postgres
+    database: postgres
+    password: "postgres"
+  resources:
+    limits:
+      cpu: 700m
+      memory: 3Gi
+    requests:
+      cpu: 500m
+      memory: 2Gi
+  podSecurityContext:
+    enabled: true
+    fsGroup: 1001
+  containerSecurityContext:
+    enabled: true
+    runAsUser: 1001
+    runAsNonRoot: true
+  service:
+    type: ClusterIP
+  ingress:
+    enabled: true
+    ingressClassName: ""
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-buffer-size: "300k"
+    hostname: forms-flow-idm.example.local
+    pathtype: Prefix
+    servicePort: http
+    tls: true
+    extraTls:
+      - {}
+
+# Enhanced configuration for production
+imageCredentials:
+  registry: quay.io
+  username: "someone"
+  password: "test"
+  email: "someone@host.com"
+
+configure_logs: "true"
+gunicorn_workers: "5"
+gunicorn_threads: "10"
+gunicorn_timeout: "120"
+
+# Enable Redis for caching (optional)
+EnableRedis: "true"
+redis_host: "redis-exporter"
+redis_port: "6379"
+redis_pass_code: ""
+redis_url: "redis://redis-exporter:6379/1"
+
+# Enable ChatBot (optional)
+EnableChatBot: "false"
+
+# Additional production settings
+draft_enabled: "true"
+export_pdf_enabled: "false"
+elastic_server: "forms-flow-elastic:9200"
+custom_submission_url: ""
+custom_submission_enabled: "false"
+

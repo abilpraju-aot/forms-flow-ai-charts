@@ -75,5 +75,104 @@ app.kubernetes.io/component: redis-exporter
 {{- printf "{\"auths\": {\"%s\": {\"auth\": \"%s\"}}}" .Values.imageCredentials.registry (printf "%s:%s" .Values.imageCredentials.username .Values.imageCredentials.password | b64enc) | b64enc }}
 {{- end }}
 
+{{/*
+PostgreSQL Helpers
+*/}}
+{{- define "forms-flow-ai.postgresql.fullname" -}}
+{{- if .Values.postgresql-ha.fullnameOverride -}}
+{{- .Values.postgresql-ha.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-postgresql" .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
 
+{{- define "forms-flow-ai.postgresql.serviceName" -}}
+{{- printf "%s" (include "forms-flow-ai.postgresql.fullname" .) -}}
+{{- end -}}
+
+{{- define "forms-flow-ai.postgresql.primaryService" -}}
+{{- printf "%s-primary" (include "forms-flow-ai.postgresql.fullname" .) -}}
+{{- end -}}
+
+{{- define "forms-flow-ai.postgresql.readService" -}}
+{{- printf "%s-read" (include "forms-flow-ai.postgresql.fullname" .) -}}
+{{- end -}}
+
+{{- define "forms-flow-ai.postgresql.isSingleInstance" -}}
+{{- if or (eq .Values.postgresql-ha.architecture "standalone") (le (.Values.postgresql-ha.postgresql.replicaCount | int) 1) -}}
+true
+{{- else -}}
+false
+{{- end -}}
+{{- end -}}
+
+{{- define "forms-flow-ai.postgresql.image" -}}
+{{- printf "%s/%s:%s" .Values.postgresql-ha.postgresql.image.registry .Values.postgresql-ha.postgresql.image.repository .Values.postgresql-ha.postgresql.image.tag -}}
+{{- end -}}
+
+{{/*
+Pgpool Helpers
+*/}}
+{{- define "forms-flow-ai.pgpool.fullname" -}}
+{{- printf "%s-pgpool" (include "forms-flow-ai.postgresql.fullname" .) -}}
+{{- end -}}
+
+{{- define "forms-flow-ai.pgpool.image" -}}
+{{- printf "%s/%s:%s" .Values.postgresql-ha.pgpool.image.registry .Values.postgresql-ha.pgpool.image.repository .Values.postgresql-ha.pgpool.image.tag -}}
+{{- end -}}
+
+{{/*
+MongoDB Helpers
+*/}}
+{{- define "forms-flow-ai.mongodb.fullname" -}}
+{{- if .Values.mongodb.fullnameOverride -}}
+{{- .Values.mongodb.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-mongodb" .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "forms-flow-ai.mongodb.serviceName" -}}
+{{- if .Values.mongodb.service.nameOverride -}}
+{{- .Values.mongodb.service.nameOverride -}}
+{{- else -}}
+{{- include "forms-flow-ai.mongodb.fullname" . -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "forms-flow-ai.mongodb.isSingleInstance" -}}
+{{- if or (eq .Values.mongodb.architecture "standalone") (le (.Values.mongodb.replicaCount | int) 1) -}}
+true
+{{- else -}}
+false
+{{- end -}}
+{{- end -}}
+
+{{- define "forms-flow-ai.mongodb.image" -}}
+{{- printf "%s/%s:%s" .Values.mongodb.image.registry .Values.mongodb.image.repository .Values.mongodb.image.tag -}}
+{{- end -}}
+
+{{- define "forms-flow-ai.mongodb.connectionString" -}}
+{{- if eq (include "forms-flow-ai.mongodb.isSingleInstance" .) "true" -}}
+{{- if .Values.mongodb.auth.enabled -}}
+{{- if .Values.mongodb.ssl.enabled -}}
+mongodb://{{ index .Values.mongodb.auth.usernames 0 }}:{{ index .Values.mongodb.auth.passwords 0 }}@{{ include "forms-flow-ai.mongodb.serviceName" . }}:{{ .Values.mongodb.service.ports.mongodb }}/{{ index .Values.mongodb.auth.databases 0 }}?ssl=true
+{{- else -}}
+mongodb://{{ index .Values.mongodb.auth.usernames 0 }}:{{ index .Values.mongodb.auth.passwords 0 }}@{{ include "forms-flow-ai.mongodb.serviceName" . }}:{{ .Values.mongodb.service.ports.mongodb }}/{{ index .Values.mongodb.auth.databases 0 }}
+{{- end -}}
+{{- else -}}
+mongodb://{{ include "forms-flow-ai.mongodb.serviceName" . }}:{{ .Values.mongodb.service.ports.mongodb }}/{{ index .Values.mongodb.auth.databases 0 }}
+{{- end -}}
+{{- else -}}
+{{- if .Values.mongodb.auth.enabled -}}
+{{- if .Values.mongodb.ssl.enabled -}}
+mongodb://{{ index .Values.mongodb.auth.usernames 0 }}:{{ index .Values.mongodb.auth.passwords 0 }}@{{ include "forms-flow-ai.mongodb.serviceName" . }}:{{ .Values.mongodb.service.ports.mongodb }}/{{ index .Values.mongodb.auth.databases 0 }}?ssl=true&replicaSet={{ .Values.mongodb.replicaSetName }}
+{{- else -}}
+mongodb://{{ index .Values.mongodb.auth.usernames 0 }}:{{ index .Values.mongodb.auth.passwords 0 }}@{{ include "forms-flow-ai.mongodb.serviceName" . }}:{{ .Values.mongodb.service.ports.mongodb }}/{{ index .Values.mongodb.auth.databases 0 }}?replicaSet={{ .Values.mongodb.replicaSetName }}
+{{- end -}}
+{{- else -}}
+mongodb://{{ include "forms-flow-ai.mongodb.serviceName" . }}:{{ .Values.mongodb.service.ports.mongodb }}/{{ index .Values.mongodb.auth.databases 0 }}?replicaSet={{ .Values.mongodb.replicaSetName }}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 

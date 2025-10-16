@@ -1,0 +1,21 @@
+{{- if .Values.postgresql-ha.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "forms-flow-idm.postgresql.serviceName" . }}
+  labels:
+    {{- include "forms-flow-idm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  type: {{ .Values.postgresql-ha.service.type }}
+  clusterIP: None
+  ports:
+  - name: {{ .Values.postgresql-ha.service.portName }}
+    port: {{ .Values.postgresql-ha.service.ports.postgresql }}
+    targetPort: postgresql
+    protocol: TCP
+  selector:
+    {{- include "forms-flow-idm.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+{{- end }}
+

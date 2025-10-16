@@ -1,0 +1,20 @@
+{{- if and .Values.mongodb.enabled (ne (include "forms-flow-ai.mongodb.isSingleInstance" .) "true") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "forms-flow-ai.mongodb.serviceName" . }}-external
+  labels:
+    {{- include "forms-flow-ai.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mongodb
+spec:
+  type: {{ .Values.mongodb.service.type }}
+  ports:
+  - name: {{ .Values.mongodb.service.portName }}
+    port: {{ .Values.mongodb.service.ports.mongodb }}
+    targetPort: mongodb
+    protocol: TCP
+  selector:
+    {{- include "forms-flow-ai.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: mongodb
+{{- end }}
+

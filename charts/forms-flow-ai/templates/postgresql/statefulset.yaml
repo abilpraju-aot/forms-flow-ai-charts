@@ -1,0 +1,182 @@
+{{- if .Values.postgresql-ha.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "forms-flow-ai.postgresql.fullname" . }}
+  labels:
+    {{- include "forms-flow-ai.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  serviceName: {{ include "forms-flow-ai.postgresql.serviceName" . }}
+  replicas: {{ .Values.postgresql-ha.postgresql.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "forms-flow-ai.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: postgresql
+  template:
+    metadata:
+      labels:
+        {{- include "forms-flow-ai.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: postgresql
+    spec:
+      {{- if .Values.postgresql-ha.postgresql.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range .Values.postgresql-ha.postgresql.image.pullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      {{- if .Values.postgresql-ha.postgresql.podSecurityContext.enabled }}
+      securityContext:
+        fsGroup: {{ .Values.postgresql-ha.postgresql.podSecurityContext.fsGroup }}
+        {{- if .Values.postgresql-ha.postgresql.podSecurityContext.fsGroupChangePolicy }}
+        fsGroupChangePolicy: {{ .Values.postgresql-ha.postgresql.podSecurityContext.fsGroupChangePolicy }}
+        {{- end }}
+      {{- end }}
+      initContainers:
+      - name: init-chmod-data
+        image: {{ include "forms-flow-ai.postgresql.image" . }}
+        imagePullPolicy: {{ .Values.postgresql-ha.postgresql.image.pullPolicy }}
+        command:
+          - sh
+          - -c
+          - |
+            mkdir -p /bitnami/postgresql/data
+            chmod 700 /bitnami/postgresql/data
+            chown -R 1001:1001 /bitnami/postgresql
+        volumeMounts:
+        - name: data
+          mountPath: /bitnami/postgresql
+        {{- if .Values.postgresql-ha.postgresql.containerSecurityContext.enabled }}
+        securityContext:
+          runAsUser: 0
+        {{- end }}
+      containers:
+      - name: postgresql
+        image: {{ include "forms-flow-ai.postgresql.image" . }}
+        imagePullPolicy: {{ .Values.postgresql-ha.postgresql.image.pullPolicy }}
+        {{- if .Values.postgresql-ha.postgresql.containerSecurityContext.enabled }}
+        securityContext:
+          runAsUser: {{ .Values.postgresql-ha.postgresql.containerSecurityContext.runAsUser }}
+          runAsGroup: {{ .Values.postgresql-ha.postgresql.containerSecurityContext.runAsGroup }}
+          runAsNonRoot: {{ .Values.postgresql-ha.postgresql.containerSecurityContext.runAsNonRoot }}
+          privileged: {{ .Values.postgresql-ha.postgresql.containerSecurityContext.privileged }}
+          readOnlyRootFilesystem: {{ .Values.postgresql-ha.postgresql.containerSecurityContext.readOnlyRootFilesystem }}
+          allowPrivilegeEscalation: {{ .Values.postgresql-ha.postgresql.containerSecurityContext.allowPrivilegeEscalation }}
+          {{- if .Values.postgresql-ha.postgresql.containerSecurityContext.capabilities }}
+          capabilities:
+            drop: {{ .Values.postgresql-ha.postgresql.containerSecurityContext.capabilities.drop | toJson }}
+          {{- end }}
+          {{- if .Values.postgresql-ha.postgresql.containerSecurityContext.seccompProfile }}
+          seccompProfile:
+            type: {{ .Values.postgresql-ha.postgresql.containerSecurityContext.seccompProfile.type }}
+          {{- end }}
+        {{- end }}
+        env:
+        - name: PGDATA
+          value: /bitnami/postgresql/data
+        - name: POSTGRES_USER
+          value: {{ .Values.postgresql-ha.postgresql.username | quote }}
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "forms-flow-ai.postgresql.fullname" . }}-secret
+              key: postgresql-password
+        - name: POSTGRES_DB
+          value: {{ .Values.postgresql-ha.postgresql.database | quote }}
+        - name: POSTGRES_INITDB_ARGS
+          value: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIP
+        {{- if ne (include "forms-flow-ai.postgresql.isSingleInstance" .) "true" }}
+        - name: REPLICATION_MODE
+          value: {{ ternary "master" "slave" (eq (int (split "-" (include "forms-flow-ai.postgresql.fullname" .))) 0) | quote }}
+        - name: REPLICATION_USER
+          value: {{ .Values.postgresql-ha.postgresql.repmgrUsername | quote }}
+        - name: REPLICATION_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "forms-flow-ai.postgresql.fullname" . }}-secret
+              key: repmgr-password
+        {{- end }}
+        ports:
+        - name: postgresql
+          containerPort: {{ .Values.postgresql-ha.postgresql.containerPorts.postgresql }}
+          protocol: TCP
+        {{- if .Values.postgresql-ha.postgresql.livenessProbe.enabled }}
+        livenessProbe:
+          exec:
+            command:
+              - /bin/sh
+              - -c
+              - exec pg_isready -U {{ .Values.postgresql-ha.postgresql.username | quote }} -h 127.0.0.1 -p {{ .Values.postgresql-ha.postgresql.containerPorts.postgresql }}
+          initialDelaySeconds: {{ .Values.postgresql-ha.postgresql.livenessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.postgresql-ha.postgresql.livenessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.postgresql-ha.postgresql.livenessProbe.timeoutSeconds }}
+          successThreshold: {{ .Values.postgresql-ha.postgresql.livenessProbe.successThreshold }}
+          failureThreshold: {{ .Values.postgresql-ha.postgresql.livenessProbe.failureThreshold }}
+        {{- end }}
+        {{- if .Values.postgresql-ha.postgresql.readinessProbe.enabled }}
+        readinessProbe:
+          exec:
+            command:
+              - /bin/sh
+              - -c
+              - -e
+              - |
+                exec pg_isready -U {{ .Values.postgresql-ha.postgresql.username | quote }} -h 127.0.0.1 -p {{ .Values.postgresql-ha.postgresql.containerPorts.postgresql }}
+                [ -f /bitnami/postgresql/data/standby.signal ] || exit 0
+          initialDelaySeconds: {{ .Values.postgresql-ha.postgresql.readinessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.postgresql-ha.postgresql.readinessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.postgresql-ha.postgresql.readinessProbe.timeoutSeconds }}
+          successThreshold: {{ .Values.postgresql-ha.postgresql.readinessProbe.successThreshold }}
+          failureThreshold: {{ .Values.postgresql-ha.postgresql.readinessProbe.failureThreshold }}
+        {{- end }}
+        volumeMounts:
+        - name: data
+          mountPath: /bitnami/postgresql
+        {{- if .Values.postgresql-ha.postgresql.initdbScripts }}
+        - name: init-scripts
+          mountPath: /docker-entrypoint-initdb.d
+        {{- end }}
+        - name: config
+          mountPath: /opt/bitnami/postgresql/conf/conf.d
+      volumes:
+      - name: config
+        configMap:
+          name: {{ include "forms-flow-ai.postgresql.fullname" . }}-config
+      {{- if .Values.postgresql-ha.postgresql.initdbScripts }}
+      - name: init-scripts
+        configMap:
+          name: {{ include "forms-flow-ai.postgresql.fullname" . }}-init-scripts
+      {{- end }}
+  {{- if .Values.postgresql-ha.persistence.enabled }}
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+      labels:
+        {{- include "forms-flow-ai.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: postgresql
+    spec:
+      accessModes:
+        {{- range .Values.postgresql-ha.persistence.accessModes }}
+        - {{ . | quote }}
+        {{- end }}
+      {{- if .Values.postgresql-ha.persistence.storageClass }}
+      {{- if (eq "-" .Values.postgresql-ha.persistence.storageClass) }}
+      storageClassName: ""
+      {{- else }}
+      storageClassName: {{ .Values.postgresql-ha.persistence.storageClass | quote }}
+      {{- end }}
+      {{- end }}
+      resources:
+        requests:
+          storage: {{ .Values.postgresql-ha.persistence.size | quote }}
+  {{- else }}
+      - name: data
+        emptyDir: {}
+  {{- end }}
+{{- end }}
+

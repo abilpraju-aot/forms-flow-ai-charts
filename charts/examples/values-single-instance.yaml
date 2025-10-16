@@ -1,0 +1,148 @@
+# Example configuration for single-instance deployment
+# This configuration deploys all components without HA/replication
+# Suitable for development and testing environments
+
+Domain: example.local
+
+# PostgreSQL - Single Instance
+postgresql-ha:
+  enabled: true
+  architecture: standalone
+  postgresql:
+    replicaCount: 1
+    image:
+      registry: docker.io
+      repository: postgres
+      tag: 17-alpine
+      pullPolicy: IfNotPresent
+    username: postgres
+    password: "postgres"
+    database: "forms-flow-ai"
+    postgresPassword: "changeme"
+    containerPorts:
+      postgresql: 5432
+    podSecurityContext:
+      enabled: false
+    containerSecurityContext:
+      enabled: false
+    livenessProbe:
+      enabled: true
+    readinessProbe:
+      enabled: true
+    initdbScripts:
+      init_script.sql: |
+        CREATE DATABASE "forms-flow-admin";
+        CREATE DATABASE "forms-flow-analytics";
+        CREATE DATABASE "forms-flow-api";
+        CREATE DATABASE "forms-flow-bpm";
+        GRANT ALL PRIVILEGES ON DATABASE "forms-flow-admin" to postgres;
+        GRANT ALL PRIVILEGES ON DATABASE "forms-flow-analytics" to postgres;
+        GRANT ALL PRIVILEGES ON DATABASE "forms-flow-api" to postgres;
+        GRANT ALL PRIVILEGES ON DATABASE "forms-flow-bpm" to postgres;
+  pgpool:
+    enabled: false  # Disable pgpool for single instance
+  persistence:
+    enabled: true
+    storageClass: ""
+    size: 8Gi
+  service:
+    type: ClusterIP
+    ports:
+      postgresql: 5432
+
+# MongoDB - Single Instance
+mongodb:
+  enabled: true
+  architecture: standalone
+  replicaCount: 1
+  image:
+    registry: docker.io
+    repository: mongo
+    tag: "8.0"
+    pullPolicy: IfNotPresent
+  auth:
+    enabled: true
+    rootUser: root
+    rootPassword: changeme
+    usernames: [mongodb]
+    passwords: [changeme]
+    databases: [formsflow]
+  replicaSetName: rs0  # Not used in standalone mode
+  containerPorts:
+    mongodb: 27017
+  podSecurityContext:
+    enabled: false
+  containerSecurityContext:
+    enabled: false
+  service:
+    nameOverride: "forms-flow-ai-mongodb"
+    type: ClusterIP
+    ports:
+      mongodb: 27017
+  persistence:
+    enabled: true
+    storageClass: ""
+    size: 8Gi
+  ssl:
+    enabled: false  # SSL disabled for single instance
+
+# Keycloak - Single Instance (for forms-flow-idm)
+keycloak:
+  replicas: 1
+  architecture: standalone
+  image:
+    registry: quay.io
+    repository: keycloak/keycloak
+    tag: "26.1.4"
+    pullPolicy: IfNotPresent
+  auth:
+    adminUser: admin
+    adminPassword: admin
+  production: true
+  proxy: edge
+  httpRelativePath: /auth/
+  cache:
+    enabled: false  # Disable clustering for single instance
+  postgresql:
+    enabled: false
+  externalDatabase:
+    host: "forms-flow-idm-postgresql"
+    port: 5432
+    user: postgres
+    database: postgres
+    password: "postgres"
+  resources:
+    limits:
+      cpu: 700m
+      memory: 3Gi
+    requests:
+      cpu: 500m
+      memory: 2Gi
+  podSecurityContext:
+    enabled: false
+  containerSecurityContext:
+    enabled: false
+  service:
+    type: ClusterIP
+  ingress:
+    enabled: true
+    ingressClassName: ""
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-buffer-size: "300k"
+    hostname: forms-flow-idm.example.local
+    pathtype: Prefix
+    servicePort: http
+    tls: true
+
+# Minimal resource configuration
+imageCredentials:
+  registry: quay.io
+  username: "someone"
+  password: "test"
+  email: "someone@host.com"
+
+configure_logs: "true"
+gunicorn_workers: "2"
+gunicorn_threads: "5"
+gunicorn_timeout: "120"
+
