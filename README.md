@@ -5,6 +5,25 @@
 [**formsflow.ai**](https://formsflow.ai/) is a Free, Open-Source, Low Code Development Platform for rapidly building powerful business applications. [**formsflow.ai**](https://formsflow.ai/) combines leading Open-Source applications including [form.io](https://form.io) forms, Camunda’s workflow engine, Keycloak’s security, and Redash’s data analytics into a seamless, integrated platform.
 
 
+## ⚠️ Important: Bitnami Image Migration
+
+**Bitnami will stop providing free container images after September 28, 2025.**
+
+We have completed the implementation for migrating to official/community-supported alternatives. See the [**Bitnami Migration Documentation**](docs/bitnami-migration/README.md) for:
+- Migration guide and procedures
+- Alternative solutions comparison
+- Testing and deployment runbooks
+- Rollback procedures
+
+**Key Changes:**
+- PostgreSQL → CloudNativePG Operator
+- MongoDB → MongoDB Community Operator  
+- Keycloak → Official Keycloak Image
+
+**Status:** Implementation Complete ✓ | Testing Pending
+
+---
+
 ## Before you begin
 
 ### Prerequisites

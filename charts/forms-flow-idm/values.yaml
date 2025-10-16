@@ -1,6 +1,151 @@
 
 ---
+## Official Keycloak Configuration (NEW - replaces Bitnami Keycloak)
+## To migrate from Bitnami to Official Keycloak:
+## 1. Set keycloak-official.enabled: true
+## 2. Set keycloak.enabled: false
+## 3. Update ingress hostname and paths
+keycloak-official:
+  enabled: false  # Set to true to use official Keycloak image
+  replicaCount: 1
+  
+  image:
+    registry: quay.io
+    repository: keycloak/keycloak
+    tag: "26.1.4"
+    pullPolicy: IfNotPresent
+  
+  imagePullSecrets: []
+  
+  auth:
+    adminUser: admin
+    adminPassword: "changeme"  # Change in production
+  
+  externalDatabase:
+    host: "forms-flow-idm-postgresql-pgpool"
+    port: "5432"
+    user: "postgres"
+    database: "forms-flow-idm"
+    password: "postgres"
+  
+  hostname: ""  # Set your hostname here
+  httpRelativePath: "/auth"
+  
+  proxy:
+    enabled: true
+    mode: "edge"  # edge, reencrypt, or passthrough
+  
+  import:
+    enabled: true  # Enable realm import
+  
+  javaOpts: "-Dkeycloak.profile.feature.scripts=enabled -Dkeycloak.profile.feature.upload_scripts=enabled -Djava.net.preferIPv4Stack=true -Xms512m -Xmx2048m"
+  
+  extraEnv: []
+  
+  service:
+    type: ClusterIP
+    ports:
+      http: 8080
+      https: 8443
+  
+  ingress:
+    enabled: true
+    ingressClassName: ""
+    hostname: ""  # DEFINE_ME
+    path: /
+    pathType: Prefix
+    tls: true
+    tlsSecret: ""  # Optional: specify existing TLS secret
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-buffer-size: "300k"
+  
+  resources:
+    limits:
+      cpu: 700m
+      memory: 3Gi
+    requests:
+      cpu: 500m
+      memory: 2Gi
+  
+  livenessProbe:
+    initialDelaySeconds: 120
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  
+  readinessProbe:
+    initialDelaySeconds: 60
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 5
+  
+  initContainers:
+    themes:
+      enabled: true
+      image: formsflow/keycloak-customizations:v7.0.0
+      pullPolicy: Always
+  
+  serviceAccount:
+    create: true
+    annotations: {}
+    name: ""
+
+## CloudNativePG Configuration (NEW - replaces Bitnami PostgreSQL-HA)
+cloudnative-pg:
+  enabled: false  # Set to true to use CloudNativePG
+  cluster:
+    instances: 3
+    imageName: ghcr.io/cloudnative-pg/postgresql:17.2
+    
+    bootstrap:
+      initdb:
+        database: forms-flow-idm
+        owner: postgres
+        postInitSQL:
+          - GRANT pg_read_all_data TO postgres;
+          - GRANT pg_write_all_data TO postgres;
+          - GRANT USAGE ON SCHEMA public TO postgres;
+          - GRANT CONNECT ON DATABASE "forms-flow-idm" to postgres;
+          - GRANT ALL PRIVILEGES ON DATABASE "forms-flow-idm" to postgres;
+          - GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO postgres;
+          - ALTER DATABASE "forms-flow-idm" SET default_transaction_read_only = off;
+    
+    postgresql:
+      parameters:
+        max_connections: "200"
+        shared_buffers: "256MB"
+    
+    storage:
+      size: 8Gi
+      storageClass: ""
+    
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "300m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    
+    backup:
+      enabled: false
+      destinationPath: "s3://my-bucket/backups/idm"
+      retentionPolicy: "30d"
+      s3Credentials: {}
+    
+    monitoring:
+      enabled: true
+  
+  auth:
+    username: postgres
+    password: "postgres"
+    postgresPassword: "changeme"
+
+## Legacy Bitnami Keycloak Configuration
+## DEPRECATED: Will be removed in future versions
+## Please migrate to keycloak-official configuration above
 keycloak:
+  enabled: true  # Set to false when migrating to keycloak-official
   ## @section Keycloak statefulset parameters
 
   ## @param replicaCount Number of Keycloak replicas to deploy

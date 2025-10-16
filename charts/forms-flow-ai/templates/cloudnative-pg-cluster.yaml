@@ -1,0 +1,74 @@
+{{- if index .Values "cloudnative-pg" "enabled" }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "forms-flow-ai.fullname" . }}-postgresql
+  labels:
+    {{- include "forms-flow-ai.labels" . | nindent 4 }}
+spec:
+  instances: {{ index .Values "cloudnative-pg" "cluster" "instances" }}
+  
+  imageName: {{ index .Values "cloudnative-pg" "cluster" "imageName" }}
+  
+  postgresql:
+    parameters:
+      max_connections: {{ index .Values "cloudnative-pg" "cluster" "postgresql" "parameters" "max_connections" | quote }}
+      shared_buffers: {{ index .Values "cloudnative-pg" "cluster" "postgresql" "parameters" "shared_buffers" | quote }}
+      {{- with index .Values "cloudnative-pg" "cluster" "postgresql" "parameters" "additionalParameters" }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+    pg_hba:
+      - host all all all scram-sha-256
+  
+  bootstrap:
+    initdb:
+      database: {{ index .Values "cloudnative-pg" "cluster" "bootstrap" "initdb" "database" }}
+      owner: {{ index .Values "cloudnative-pg" "cluster" "bootstrap" "initdb" "owner" }}
+      secret:
+        name: {{ include "forms-flow-ai.fullname" . }}-postgresql-superuser
+      {{- with index .Values "cloudnative-pg" "cluster" "bootstrap" "initdb" "postInitSQL" }}
+      postInitSQL:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with index .Values "cloudnative-pg" "cluster" "bootstrap" "initdb" "postInitApplicationSQL" }}
+      postInitApplicationSQL:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  
+  storage:
+    size: {{ index .Values "cloudnative-pg" "cluster" "storage" "size" }}
+    {{- with index .Values "cloudnative-pg" "cluster" "storage" "storageClass" }}
+    storageClass: {{ . }}
+    {{- end }}
+  
+  {{- with index .Values "cloudnative-pg" "cluster" "resources" }}
+  resources:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  
+  {{- if index .Values "cloudnative-pg" "cluster" "backup" "enabled" }}
+  backup:
+    barmanObjectStore:
+      destinationPath: {{ index .Values "cloudnative-pg" "cluster" "backup" "destinationPath" }}
+      {{- with index .Values "cloudnative-pg" "cluster" "backup" "s3Credentials" }}
+      s3Credentials:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      wal:
+        compression: gzip
+        maxParallel: 2
+    retentionPolicy: {{ index .Values "cloudnative-pg" "cluster" "backup" "retentionPolicy" | quote }}
+  {{- end }}
+  
+  monitoring:
+    enabled: {{ index .Values "cloudnative-pg" "cluster" "monitoring" "enabled" }}
+    {{- if index .Values "cloudnative-pg" "cluster" "monitoring" "enabled" }}
+    podMonitorEnabled: {{ index .Values "cloudnative-pg" "cluster" "monitoring" "podMonitorEnabled" }}
+    {{- end }}
+  
+  {{- with index .Values "cloudnative-pg" "cluster" "affinity" }}
+  affinity:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+

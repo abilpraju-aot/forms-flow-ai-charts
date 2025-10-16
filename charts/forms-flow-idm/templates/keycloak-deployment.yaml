@@ -1,0 +1,144 @@
+{{- if index .Values "keycloak-official" "enabled" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "forms-flow-idm.fullname" . }}-keycloak
+  labels:
+    {{- include "forms-flow-idm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keycloak
+spec:
+  replicas: {{ index .Values "keycloak-official" "replicaCount" }}
+  selector:
+    matchLabels:
+      {{- include "forms-flow-idm.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: keycloak
+  template:
+    metadata:
+      labels:
+        {{- include "forms-flow-idm.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: keycloak
+    spec:
+      {{- with index .Values "keycloak-official" "imagePullSecrets" }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "forms-flow-idm.serviceAccountName" . }}
+      initContainers:
+        {{- if index .Values "keycloak-official" "initContainers" "themes" "enabled" }}
+        - name: formsflow-themes
+          image: {{ index .Values "keycloak-official" "initContainers" "themes" "image" }}
+          imagePullPolicy: {{ index .Values "keycloak-official" "initContainers" "themes" "pullPolicy" }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              mkdir -p /opt/keycloak/themes /opt/keycloak/providers /opt/keycloak/data/import && \
+              cp -rf /custom/themes/* /opt/keycloak/themes/ && \
+              cp -rf /custom/imports/* /opt/keycloak/data/import/ && \
+              cp -rf /custom/providers/* /opt/keycloak/providers/
+          volumeMounts:
+            - mountPath: /opt/keycloak
+              name: keycloak-data
+        {{- end }}
+      containers:
+        - name: keycloak
+          image: "{{ index .Values "keycloak-official" "image" "registry" }}/{{ index .Values "keycloak-official" "image" "repository" }}:{{ index .Values "keycloak-official" "image" "tag" }}"
+          imagePullPolicy: {{ index .Values "keycloak-official" "image" "pullPolicy" }}
+          command:
+            - /opt/keycloak/bin/kc.sh
+          args:
+            - start
+            - --optimized
+            {{- if index .Values "keycloak-official" "import" "enabled" }}
+            - --import-realm
+            {{- end }}
+            {{- if index .Values "keycloak-official" "proxy" "enabled" }}
+            - --proxy={{ index .Values "keycloak-official" "proxy" "mode" }}
+            {{- end }}
+            {{- if index .Values "keycloak-official" "hostname" }}
+            - --hostname={{ index .Values "keycloak-official" "hostname" }}
+            {{- end }}
+            {{- if index .Values "keycloak-official" "httpRelativePath" }}
+            - --http-relative-path={{ index .Values "keycloak-official" "httpRelativePath" }}
+            {{- end }}
+          env:
+            - name: KEYCLOAK_ADMIN
+              value: {{ index .Values "keycloak-official" "auth" "adminUser" | quote }}
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "forms-flow-idm.fullname" . }}-keycloak-admin
+                  key: password
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL_HOST
+              value: {{ index .Values "keycloak-official" "externalDatabase" "host" | quote }}
+            - name: KC_DB_URL_PORT
+              value: {{ index .Values "keycloak-official" "externalDatabase" "port" | quote }}
+            - name: KC_DB_URL_DATABASE
+              value: {{ index .Values "keycloak-official" "externalDatabase" "database" | quote }}
+            - name: KC_DB_USERNAME
+              value: {{ index .Values "keycloak-official" "externalDatabase" "user" | quote }}
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "forms-flow-idm.fullname" . }}-keycloak-db
+                  key: password
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_METRICS_ENABLED
+              value: "true"
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_HOSTNAME_STRICT
+              value: "false"
+            - name: KC_HOSTNAME_STRICT_HTTPS
+              value: "false"
+            - name: KC_PROXY_HEADERS
+              value: "xforwarded"
+            - name: JAVA_OPTS_APPEND
+              value: {{ index .Values "keycloak-official" "javaOpts" | quote }}
+            {{- with index .Values "keycloak-official" "extraEnv" }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: https
+              containerPort: 8443
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: {{ index .Values "keycloak-official" "livenessProbe" "initialDelaySeconds" }}
+            periodSeconds: {{ index .Values "keycloak-official" "livenessProbe" "periodSeconds" }}
+            timeoutSeconds: {{ index .Values "keycloak-official" "livenessProbe" "timeoutSeconds" }}
+            failureThreshold: {{ index .Values "keycloak-official" "livenessProbe" "failureThreshold" }}
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            initialDelaySeconds: {{ index .Values "keycloak-official" "readinessProbe" "initialDelaySeconds" }}
+            periodSeconds: {{ index .Values "keycloak-official" "readinessProbe" "periodSeconds" }}
+            timeoutSeconds: {{ index .Values "keycloak-official" "readinessProbe" "timeoutSeconds" }}
+            failureThreshold: {{ index .Values "keycloak-official" "readinessProbe" "failureThreshold" }}
+          {{- with index .Values "keycloak-official" "resources" }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: keycloak-data
+              mountPath: /opt/keycloak/data/import
+              subPath: import
+            - name: keycloak-data
+              mountPath: /opt/keycloak/themes
+              subPath: themes
+            - name: keycloak-data
+              mountPath: /opt/keycloak/providers
+              subPath: providers
+      volumes:
+        - name: keycloak-data
+          emptyDir: {}
+{{- end }}
+

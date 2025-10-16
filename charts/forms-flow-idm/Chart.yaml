@@ -2,14 +2,18 @@ apiVersion: v2
 name: forms-flow-idm
 version: v8.1.0
 dependencies:
+  # CloudNativePG Operator for PostgreSQL (replaces bitnami/postgresql-ha)
+  - name: cloudnative-pg
+    condition: cloudnative-pg.enabled
+    repository: https://cloudnative-pg.github.io/charts
+    version: 0.22.1
+  # Legacy Bitnami dependencies (for backward compatibility - will be deprecated)
   - name: keycloak
     version: 24.5.0
     repository: "https://charts.bitnami.com/bitnami"
+    condition: keycloak.enabled
   - name: postgresql-ha
     condition: postgresql-ha.enabled 
     repository: https://charts.bitnami.com/bitnami
     version: 15.3.11
-  - name: common
-    repository: https://charts.bitnami.com/bitnami
-    version: 2.27.0
 icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"

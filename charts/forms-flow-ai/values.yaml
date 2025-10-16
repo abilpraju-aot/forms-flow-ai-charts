@@ -263,6 +263,138 @@ gunicorn_threads: "10"
 
 gunicorn_timeout: "120"
 
+## CloudNativePG Configuration (NEW - replaces Bitnami PostgreSQL-HA)
+## To migrate from Bitnami to CloudNativePG:
+## 1. Set cloudnative-pg.enabled: true
+## 2. Set postgresql-ha.enabled: false
+## 3. Update connection strings to use the new service name
+cloudnative-pg:
+  enabled: false  # Set to true to use CloudNativePG instead of Bitnami
+  cluster:
+    instances: 3
+    imageName: ghcr.io/cloudnative-pg/postgresql:17.2
+    
+    bootstrap:
+      initdb:
+        database: forms-flow-ai
+        owner: postgres
+        postInitSQL:
+          - CREATE DATABASE "forms-flow-admin";
+          - CREATE DATABASE "forms-flow-analytics";
+          - CREATE DATABASE "forms-flow-api";
+          - CREATE DATABASE "forms-flow-bpm";
+          - GRANT ALL PRIVILEGES ON DATABASE "forms-flow-admin" to postgres;
+          - GRANT ALL PRIVILEGES ON DATABASE "forms-flow-analytics" to postgres;
+          - GRANT ALL PRIVILEGES ON DATABASE "forms-flow-api" to postgres;
+          - GRANT ALL PRIVILEGES ON DATABASE "forms-flow-bpm" to postgres;
+        postInitApplicationSQL:
+          - ALTER DATABASE "forms-flow-bpm" SET default_transaction_read_only = off;
+          - ALTER DATABASE "forms-flow-api" SET default_transaction_read_only = off;
+          - ALTER DATABASE "forms-flow-analytics" SET default_transaction_read_only = off;
+          - ALTER DATABASE "forms-flow-admin" SET default_transaction_read_only = off;
+    
+    postgresql:
+      parameters:
+        max_connections: "200"
+        shared_buffers: "256MB"
+        additionalParameters: {}
+    
+    storage:
+      size: 8Gi
+      storageClass: ""
+    
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "300m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    
+    backup:
+      enabled: false  # Enable and configure for production
+      destinationPath: "s3://my-bucket/backups"
+      retentionPolicy: "30d"
+      s3Credentials: {}
+        # accessKeyId:
+        #   name: backup-secret
+        #   key: ACCESS_KEY_ID
+        # secretAccessKey:
+        #   name: backup-secret
+        #   key: SECRET_ACCESS_KEY
+    
+    monitoring:
+      enabled: true
+      podMonitorEnabled: false  # Set to true if Prometheus Operator is installed
+    
+    affinity: {}
+  
+  pooler:
+    enabled: true
+    instances: 1
+    type: rw  # read-write pooler
+    pgbouncer:
+      poolMode: session
+      parameters:
+        max_client_conn: "1000"
+        default_pool_size: "25"
+    resources:
+      requests:
+        memory: "128Mi"
+        cpu: "100m"
+      limits:
+        memory: "256Mi"
+        cpu: "200m"
+  
+  auth:
+    username: postgres
+    password: "postgres"
+    postgresPassword: "changeme"
+
+## MongoDB Community Operator Configuration (NEW - replaces Bitnami MongoDB)
+## To migrate from Bitnami to MongoDB Community Operator:
+## 1. Set community-operator.enabled: true
+## 2. Set mongodb.enabled: false
+## 3. Deploy MongoDBCommunity CRD (see templates/mongodb-community.yaml)
+community-operator:
+  enabled: false  # Set to true to use MongoDB Community Operator
+  operator:
+    watchNamespace: "*"
+
+mongodb-community:
+  enabled: false  # Set to true when using MongoDB Community Operator
+  name: forms-flow-ai-mongodb
+  members: 3
+  version: "8.0.0"
+  
+  auth:
+    enabled: true
+    database: admin
+    username: mongodb
+    password: "changeme"
+    rootPassword: "changeme"
+  
+  storage:
+    size: 8Gi
+    storageClass: ""
+  
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "300m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+  
+  additionalMongodConfig:
+    storage:
+      wiredTiger:
+        engineConfig:
+          cacheSizeGB: 0.5
+
+## Legacy Bitnami PostgreSQL-HA Configuration
+## DEPRECATED: Will be removed in future versions
+## Please migrate to cloudnative-pg configuration above
 postgresql-ha:
   enabled: true
   ## @section PostgreSQL with Repmgr parameters

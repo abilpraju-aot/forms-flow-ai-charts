@@ -1,0 +1,24 @@
+{{- if index .Values "keycloak-official" "enabled" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "forms-flow-idm.fullname" . }}-keycloak
+  labels:
+    {{- include "forms-flow-idm.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keycloak
+spec:
+  type: {{ index .Values "keycloak-official" "service" "type" }}
+  ports:
+    - port: {{ index .Values "keycloak-official" "service" "ports" "http" }}
+      targetPort: http
+      protocol: TCP
+      name: http
+    - port: {{ index .Values "keycloak-official" "service" "ports" "https" }}
+      targetPort: https
+      protocol: TCP
+      name: https
+  selector:
+    {{- include "forms-flow-idm.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: keycloak
+{{- end }}
+

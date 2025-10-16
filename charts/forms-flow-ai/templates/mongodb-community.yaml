@@ -1,0 +1,62 @@
+{{- if index .Values "mongodb-community" "enabled" }}
+apiVersion: mongodbcommunity.mongodb.com/v1
+kind: MongoDBCommunity
+metadata:
+  name: {{ index .Values "mongodb-community" "name" }}
+  labels:
+    {{- include "forms-flow-ai.labels" . | nindent 4 }}
+spec:
+  members: {{ index .Values "mongodb-community" "members" }}
+  type: ReplicaSet
+  version: {{ index .Values "mongodb-community" "version" | quote }}
+  
+  security:
+    authentication:
+      modes: ["SCRAM"]
+  
+  users:
+    - name: {{ index .Values "mongodb-community" "auth" "username" }}
+      db: {{ index .Values "mongodb-community" "auth" "database" }}
+      passwordSecretRef:
+        name: {{ include "forms-flow-ai.fullname" . }}-mongodb-password
+      roles:
+        - name: readWrite
+          db: formsflow
+        - name: clusterAdmin
+          db: admin
+      scramCredentialsSecretName: {{ index .Values "mongodb-community" "auth" "username" }}
+  
+  additionalMongodConfig:
+    {{- toYaml (index .Values "mongodb-community" "additionalMongodConfig") | nindent 4 }}
+  
+  statefulSet:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: mongod
+              resources:
+                {{- toYaml (index .Values "mongodb-community" "resources") | nindent 16 }}
+      volumeClaimTemplates:
+        - metadata:
+            name: data-volume
+          spec:
+            accessModes: ["ReadWriteOnce"]
+            {{- with index .Values "mongodb-community" "storage" "storageClass" }}
+            storageClassName: {{ . }}
+            {{- end }}
+            resources:
+              requests:
+                storage: {{ index .Values "mongodb-community" "storage" "size" }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "forms-flow-ai.fullname" . }}-mongodb-password
+  labels:
+    {{- include "forms-flow-ai.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  password: {{ index .Values "mongodb-community" "auth" "password" | quote }}
+{{- end }}
+
