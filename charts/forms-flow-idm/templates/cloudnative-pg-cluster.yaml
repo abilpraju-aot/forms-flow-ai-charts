@@ -17,6 +17,11 @@ spec:
     pg_hba:
       - host all all all scram-sha-256
   
+  {{- with index .Values "cloudnative-pg" "cluster" "certificates" }}
+  certificates:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  
   bootstrap:
     initdb:
       database: {{ index .Values "cloudnative-pg" "cluster" "bootstrap" "initdb" "database" }}

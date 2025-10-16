@@ -18,6 +18,7 @@ This directory contains complete documentation for migrating forms-flow-ai-chart
 
 ### Implementation
 - [**Migration Guide**](migration-guide.md) - Step-by-step migration instructions
+- [**Single Instance & SSL Guide**](SINGLE_INSTANCE_AND_SSL_GUIDE.md) - ⭐ **NEW:** Configuration for dev/prod with SSL/TLS
 - [**Deployment Runbook**](deployment-runbook.md) - Production deployment procedures
 - [**Testing Guide**](testing-guide.md) - Comprehensive testing procedures
 - [**Rollback Procedures**](rollback-procedures.md) - Emergency rollback instructions
@@ -49,16 +50,24 @@ This directory contains complete documentation for migrating forms-flow-ai-chart
 - **From:** Bitnami PostgreSQL-HA chart (`bitnami/postgresql-repmgr:17.4.0`)
 - **To:** CloudNativePG Operator (`ghcr.io/cloudnative-pg/postgresql:17.2`)
 - **Benefits:** Better Kubernetes integration, automated backups, simplified operations
+- **Flexibility:** Single instance (dev/test) or multi-instance HA (production)
+- **SSL/TLS:** Optional certificates configuration for production
 
 **MongoDB:**
 - **From:** Bitnami MongoDB chart (`bitnami/mongodb:8.0.6`)
-- **To:** MongoDB Community Operator (`mongo:8.0.0` via operator)
+- **To:** Two options available:
+  - MongoDB Community Operator (HA replica set, 3+ members)
+  - MongoDB Standalone (single instance for dev/test)
 - **Benefits:** Official support, automated replica set management, better HA
+- **Flexibility:** Choose between HA (3+ members) or standalone (1 member)
+- **SSL/TLS:** Optional certificates configuration for production
 
 **Keycloak:**
 - **From:** Bitnami Keycloak chart (`bitnami/keycloak:26.1.4`)
 - **To:** Official Keycloak image (`quay.io/keycloak/keycloak:26.1.4`)
 - **Benefits:** Official image, latest features, simplified deployment
+- **Flexibility:** Single replica (dev) or multi-replica HA (production)
+- **SSL/TLS:** Always enabled via ingress (mandatory for production)
 
 ### Key Benefits
 

@@ -91,10 +91,17 @@ keycloak-official:
     name: ""
 
 ## CloudNativePG Configuration (NEW - replaces Bitnami PostgreSQL-HA)
+## INSTANCE CONFIGURATION:
+## - Development/Test: Set instances: 1 (single instance, no HA)
+## - Production: Set instances: 3 or more (high availability with automatic failover)
+##
+## SSL/TLS CONFIGURATION:
+## - Development/Test: Leave certificates: {} (SSL optional)
+## - Production: Configure certificates for encrypted connections (highly recommended)
 cloudnative-pg:
   enabled: false  # Set to true to use CloudNativePG
   cluster:
-    instances: 3
+    instances: 3  # Set to 1 for single-instance (dev/test), 3+ for HA (production)
     imageName: ghcr.io/cloudnative-pg/postgresql:17.2
     
     bootstrap:
@@ -118,6 +125,13 @@ cloudnative-pg:
     storage:
       size: 8Gi
       storageClass: ""
+    
+    # SSL/TLS Certificates Configuration (Optional - for production)
+    certificates: {}
+      # serverCASecret: "postgresql-server-ca"
+      # serverTLSSecret: "postgresql-server-tls"
+      # clientCASecret: "postgresql-client-ca"
+      # replicationTLSSecret: "postgresql-repl-tls"
     
     resources:
       requests:

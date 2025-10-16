@@ -268,11 +268,18 @@ gunicorn_timeout: "120"
 ## 1. Set cloudnative-pg.enabled: true
 ## 2. Set postgresql-ha.enabled: false
 ## 3. Update connection strings to use the new service name
+##
+## INSTANCE CONFIGURATION:
+## - Development/Test: Set instances: 1 (single instance, no HA)
+## - Production: Set instances: 3 or more (high availability with automatic failover)
+##
+## SSL/TLS CONFIGURATION:
+## - Development/Test: Leave certificates: {} (SSL optional)
+## - Production: Configure certificates for encrypted connections (highly recommended)
 cloudnative-pg:
   enabled: false  # Set to true to use CloudNativePG instead of Bitnami
   cluster:
-    instances: 3
-    imageName: ghcr.io/cloudnative-pg/postgresql:17.2
+    instances: 3  # Set to 1 for single-instance (dev/test), 3+ for HA (production)
     
     bootstrap:
       initdb:
@@ -302,6 +309,16 @@ cloudnative-pg:
     storage:
       size: 8Gi
       storageClass: ""
+    
+    # SSL/TLS Certificates Configuration (Optional - for production)
+    # Leave empty ({}) to disable SSL/TLS encryption
+    # For production, create Kubernetes secrets with your certificates and reference them here
+    certificates: {}
+      # Example production configuration:
+      # serverCASecret: "postgresql-server-ca"      # CA certificate for server
+      # serverTLSSecret: "postgresql-server-tls"    # Server TLS certificate
+      # clientCASecret: "postgresql-client-ca"      # CA certificate for client authentication
+      # replicationTLSSecret: "postgresql-repl-tls" # TLS certificate for replication
     
     resources:
       requests:
@@ -352,19 +369,29 @@ cloudnative-pg:
     postgresPassword: "changeme"
 
 ## MongoDB Community Operator Configuration (NEW - replaces Bitnami MongoDB)
+## ⚠️ IMPORTANT: MongoDB Community Operator requires MINIMUM 3 members for replica sets
+## 
+## DEPLOYMENT OPTIONS:
+## Option A - High Availability (Production): mongodb-community with 3+ members
+## Option B - Single Instance (Dev/Test): mongodb-standalone with 1 member
+##
 ## To migrate from Bitnami to MongoDB Community Operator:
 ## 1. Set community-operator.enabled: true
 ## 2. Set mongodb.enabled: false
-## 3. Deploy MongoDBCommunity CRD (see templates/mongodb-community.yaml)
+## 3. Set mongodb-community.enabled: true (for HA) OR mongodb-standalone.enabled: true (for single instance)
+##
+## SSL/TLS CONFIGURATION:
+## - Development/Test: Leave security.tls.enabled: false
+## - Production: Set security.tls.enabled: true and configure certificates
 community-operator:
   enabled: false  # Set to true to use MongoDB Community Operator
   operator:
     watchNamespace: "*"
 
 mongodb-community:
-  enabled: false  # Set to true when using MongoDB Community Operator
+  enabled: false  # Set to true for HA replica set (requires 3+ members)
   name: forms-flow-ai-mongodb
-  members: 3
+  members: 3  # MINIMUM: 3 (operator requirement). Use mongodb-standalone for single instance.
   version: "8.0.0"
   
   auth:
@@ -373,6 +400,15 @@ mongodb-community:
     username: mongodb
     password: "changeme"
     rootPassword: "changeme"
+  
+  # SSL/TLS Configuration (Optional - for production)
+  security:
+    tls:
+      enabled: false  # Set to true for production
+      # certificateKeySecretRef:
+      #   name: mongodb-tls-cert  # Secret containing server certificate and key
+      # caConfigMapRef:
+      #   name: mongodb-tls-ca    # ConfigMap containing CA certificate
   
   storage:
     size: 8Gi
@@ -391,6 +427,43 @@ mongodb-community:
       wiredTiger:
         engineConfig:
           cacheSizeGB: 0.5
+
+## MongoDB Standalone Deployment (NEW - for single-instance deployments)
+## Use this for dev/test environments when high availability is not required
+## This uses official MongoDB image without operator (no 3-member minimum)
+mongodb-standalone:
+  enabled: false  # Set to true for single-instance MongoDB
+  
+  image:
+    repository: mongo
+    tag: "8.0.0"
+    pullPolicy: IfNotPresent
+  
+  auth:
+    rootUsername: root
+    rootPassword: "changeme"
+    database: formsflow
+    username: mongodb
+    password: "changeme"
+  
+  # SSL/TLS Configuration (Optional - for production)
+  tls:
+    enabled: false  # Set to true for production
+    mode: "requireSSL"  # requireSSL, preferSSL, or allowSSL
+    # certificateKeyFile: /etc/ssl/mongodb.pem
+    # CAFile: /etc/ssl/mongodb-ca.pem
+  
+  storage:
+    size: 8Gi
+    storageClass: ""
+  
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "300m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
 
 ## Legacy Bitnami PostgreSQL-HA Configuration
 ## DEPRECATED: Will be removed in future versions

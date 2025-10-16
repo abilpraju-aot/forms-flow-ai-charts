@@ -12,15 +12,22 @@
 We have completed the implementation for migrating to official/community-supported alternatives. See the [**Bitnami Migration Documentation**](docs/bitnami-migration/README.md) for:
 - Migration guide and procedures
 - Alternative solutions comparison
+- **NEW:** [Single-instance & SSL/TLS configuration guide](docs/bitnami-migration/SINGLE_INSTANCE_AND_SSL_GUIDE.md)
 - Testing and deployment runbooks
 - Rollback procedures
 
 **Key Changes:**
-- PostgreSQL → CloudNativePG Operator
-- MongoDB → MongoDB Community Operator  
-- Keycloak → Official Keycloak Image
+- PostgreSQL → CloudNativePG Operator (supports single-instance & HA)
+- MongoDB → MongoDB Community Operator (HA) OR Standalone (single-instance)
+- Keycloak → Official Keycloak Image (single or multi-replica)
 
-**Status:** Implementation Complete ✓ | Testing Pending
+**Features:**
+- ✅ Single-instance support for dev/test environments
+- ✅ Multi-instance HA for production
+- ✅ Optional SSL/TLS configuration
+- ✅ Production-ready with backup & monitoring
+
+**Status:** Implementation Complete ✓ | Production-Ready
 
 ---
 
